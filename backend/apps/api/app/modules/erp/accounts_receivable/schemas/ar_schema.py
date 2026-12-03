@@ -1,12 +1,28 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import uuid
+from datetime import date
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+CUSTOMER_TYPES = frozenset({"retail", "corporate", "government", "export", "internal"})
+_CUSTOMER_TYPE_ALIASES = {"business": "corporate", "company": "corporate", "individual": "retail", "consumer": "retail"}
 
 
 class CustomerCreateRequest(BaseModel):
     customer_name: str = Field(min_length=2, max_length=256)
     customer_code: str | None = None
     customer_type: str = "corporate"
+
+    @field_validator("customer_type", mode="before")
+    @classmethod
+    def _normalize_customer_type(cls, value: object) -> str:
+        raw = str(value or "corporate").strip().lower()
+        normalized = _CUSTOMER_TYPE_ALIASES.get(raw, raw)
+        if normalized not in CUSTOMER_TYPES:
+            raise ValueError(f"customer_type must be one of {sorted(CUSTOMER_TYPES)}")
+        return normalized
+
     gstin: str | None = None
     pan: str | None = None
     email: str | None = None
@@ -48,7 +64,7 @@ class InvoiceLineInput(BaseModel):
 
 class SalesInvoiceCreateRequest(BaseModel):
     customer_id: str
-    invoice_number: str = Field(min_length=1, max_length=64)
+    invoice_number: str | None = Field(default=None, max_length=64)
     invoice_date: str = Field(min_length=10, max_length=10)
     due_date: str | None = None
     subtotal: float = Field(ge=0)
@@ -63,6 +79,20 @@ class SalesInvoiceCreateRequest(BaseModel):
     branch_id: str | None = None
     contract_months: int | None = Field(default=None, ge=1)
     lines: list[InvoiceLineInput] = Field(default_factory=list)
+
+    @field_validator("gst_rate", mode="before")
+    @classmethod
+    def _gst_rate_as_fraction(cls, value: object) -> object:
+        """Accept percentages (18) as well as fractions (0.18)."""
+        if isinstance(value, (int, float)) and value > 1:
+            return value / 100
+        return value
+
+    @model_validator(mode="after")
+    def _default_invoice_number(self) -> "SalesInvoiceCreateRequest":
+        if not (self.invoice_number or "").strip():
+            self.invoice_number = f"INV-{date.today():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
+        return self
 
 
 class SalesInvoiceIssueRequest(BaseModel):

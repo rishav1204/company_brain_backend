@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from app.modules.platform.events.services.event_service import platform_event_service
 
@@ -113,13 +114,18 @@ def emit_compliance_alert(
     summary: str,
     severity: str = "medium",
     trace_id: str | None = None,
+    entity_id: str | None = None,
 ) -> dict[str, Any]:
+    try:
+        entity_uuid = str(UUID(str(entity_id))) if entity_id else None
+    except ValueError:
+        entity_uuid = None
     return platform_event_service.publish(
         event_type="compliance.alert",
         org_id=org_id,
         source="erp.tax",
         entity_type="compliance_alert",
-        entity_id=alert_type,
+        entity_id=entity_uuid,
         payload={"alert_type": alert_type, "summary": summary, "severity": severity},
         trace_id=trace_id,
     )

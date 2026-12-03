@@ -262,20 +262,40 @@ UI_EVENTS: tuple[EventDefinition, ...] = (
     EventDefinition("invoice.flagged", "erp.ap", "domain"),
 )
 
-ALL_EVENTS: dict[str, EventDefinition] = {
-    e.event_type: e
-    for e in (
-        *ERP_EVENTS,
-        *WORKFLOW_EVENTS,
-        *AI_EVENTS,
-        *INTEGRATION_EVENTS,
-        *SCHEDULER_EVENTS,
-        *SYSTEM_EVENTS,
-        *UI_EVENTS,
-        *GOVERNANCE_EVENTS,
-        *NOTIFICATION_EVENTS,
-    )
+_ALL_DEFINITIONS: tuple[EventDefinition, ...] = (
+    *ERP_EVENTS,
+    *WORKFLOW_EVENTS,
+    *AI_EVENTS,
+    *INTEGRATION_EVENTS,
+    *SCHEDULER_EVENTS,
+    *SYSTEM_EVENTS,
+    *UI_EVENTS,
+    *GOVERNANCE_EVENTS,
+    *NOTIFICATION_EVENTS,
+)
+
+ALL_EVENTS: dict[str, EventDefinition] = {e.event_type: e for e in _ALL_DEFINITIONS}
+
+# Sources (prefix match) allowed to publish an event in addition to its registered owner.
+CO_OWNERS: dict[str, tuple[str, ...]] = {
+    "erp.journal.posted": ("erp.gl", "workflow."),
+    "erp.journal.reversed": ("erp.gl",),
+    "journal.posted": ("erp.gl", "workflow."),
+    "erp.fiscal_period.locked": ("erp.fiscal",),
+    "erp.fiscal_period.closed": ("erp.fiscal",),
+    "workflow.approval.reminder": ("workflow.",),
+    "workflow.step.system_task": ("workflow.",),
+    "workflow.retry.scheduled": ("workflow.",),
+    "agent.run.requested": ("workflow.",),
+    "webhook.received": ("integrations",),
+    "policy.violation.detected": ("erp.expense",),
 }
+
+EVENT_OWNERS: dict[str, frozenset[str]] = {}
+for _definition in _ALL_DEFINITIONS:
+    EVENT_OWNERS[_definition.event_type] = EVENT_OWNERS.get(_definition.event_type, frozenset()) | {_definition.owner}
+for _event_type, _extra in CO_OWNERS.items():
+    EVENT_OWNERS[_event_type] = EVENT_OWNERS.get(_event_type, frozenset()) | set(_extra)
 
 
 def get_event_definition(event_type: str) -> EventDefinition | None:
@@ -283,7 +303,7 @@ def get_event_definition(event_type: str) -> EventDefinition | None:
 
 
 def validate_event_owner(event_type: str, source: str) -> bool:
-    definition = get_event_definition(event_type)
-    if definition is None:
+    owners = EVENT_OWNERS.get(event_type)
+    if not owners:
         return True
-    return source.startswith(definition.owner) or source == definition.owner
+    return any(source == owner or source.startswith(owner) for owner in owners)

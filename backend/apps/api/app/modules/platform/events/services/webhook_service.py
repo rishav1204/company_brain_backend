@@ -44,18 +44,9 @@ def _decrypt_secret(row: dict) -> str:
 
 class WebhookService:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema = 'platform' AND table_name = 'webhook_subscriptions'
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        from app.services.schema_registry import table_ready
+
+        return table_ready("platform", "webhook_subscriptions")
 
     def create_subscription(
         self,

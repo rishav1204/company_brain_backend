@@ -24,7 +24,11 @@ def _env_or_yaml(env_key: str, *yaml_keys: str, default: str = "") -> str:
     if not yaml_keys:
         return default
     yaml_value = yaml_get(*yaml_keys, default=default)
-    return str(yaml_value) if yaml_value is not None else default
+    # prod.yaml stores ${JWT_AUDIENCE}-style placeholders. An unset variable
+    # resolves to "" and must not wipe the code default.
+    if yaml_value is None or str(yaml_value).strip() == "":
+        return default
+    return str(yaml_value)
 
 
 def _env_or_yaml_int(env_key: str, *yaml_keys: str, default: int) -> int:
@@ -58,6 +62,8 @@ class Settings(BaseModel):
     jwt_audience: str = _env_or_yaml("JWT_AUDIENCE", "auth", "jwt_audience", default="company-brain-api")
     jwt_jwks_url: str = _env_or_yaml("JWT_JWKS_URL", "auth", "jwt_jwks_url", default="")
     jwt_require_jwks_in_prod: bool = os.getenv("JWT_REQUIRE_JWKS_IN_PROD", "true").lower() == "true"
+    # production = strict gates. beta/staging = this release: password auth, explicit stubs, no ClamAV/Redis TLS.
+    deploy_profile: str = os.getenv("DEPLOY_PROFILE", "production").strip().lower()
     jwt_require_exp: bool = os.getenv("JWT_REQUIRE_EXP", "true").lower() == "true"
     jwt_revocation_fail_closed: bool = os.getenv("JWT_REVOCATION_FAIL_CLOSED", "true").lower() == "true"
     auth_mode: str = _env_or_yaml("AUTH_MODE", "auth", "mode", default="bearer_only")
@@ -86,7 +92,7 @@ class Settings(BaseModel):
     postgres_dsn: str = _env_or_yaml("POSTGRES_DSN", "databases", "postgres", "dsn", default="")
     postgres_require_tls: bool = os.getenv("POSTGRES_REQUIRE_TLS", "true").lower() == "true"
     postgres_pool_min: int = int(os.getenv("POSTGRES_POOL_MIN", "5"))
-    postgres_pool_max: int = int(os.getenv("POSTGRES_POOL_MAX", "20"))
+    postgres_pool_max: int = int(os.getenv("POSTGRES_POOL_MAX", "40"))
     redis_stream_maxlen: int = int(os.getenv("REDIS_STREAM_MAXLEN", "100000"))
     # RQ-01: financial queues require stronger retention guarantees (no approximate trim).
     redis_stream_financial_maxlen: int = int(os.getenv("REDIS_STREAM_FINANCIAL_MAXLEN", "500000"))
@@ -271,7 +277,8 @@ class Settings(BaseModel):
     # Wave 2: require registered definition for financial events (blocks unregistered)
     event_require_registered_financial: bool = os.getenv("EVENT_REQUIRE_REGISTERED_FINANCIAL", "true").lower() == "true"
     # Wave 2: swallow domain emit failures (legacy); false logs and re-raises for financial emits
-    event_financial_emit_fail_open: bool = os.getenv("EVENT_FINANCIAL_EMIT_FAIL_OPEN", "true").lower() == "true"
+    # false: a journal post rolls back unless the financial event is stored in the same transaction.
+    event_financial_emit_fail_open: bool = os.getenv("EVENT_FINANCIAL_EMIT_FAIL_OPEN", "false").lower() == "true"
     # Wave 2: outbox rows older than N days → archived by retention job (manual/ops)
     outbox_archive_after_days: int = int(os.getenv("OUTBOX_ARCHIVE_AFTER_DAYS", "90"))
     # RQ-06: event deduplication windows
@@ -351,6 +358,21 @@ class Settings(BaseModel):
     integrations_mode: str = _env_or_yaml("INTEGRATIONS_MODE", "integrations", "mode", default="auto")
     documents_s3_bucket: str = os.getenv("DOCUMENTS_S3_BUCKET", "")
     push_api_token: str = os.getenv("PUSH_API_TOKEN", "")
+
+    def is_beta_profile(self) -> bool:
+        return self.deploy_profile in {"beta", "staging"}
+
+    def uses_self_issued_session_tokens(self) -> bool:
+        """This API signs session JWTs with JWT_SECRET.
+
+        External JWKS verification is the other path, and only when password
+        login is off. The two cannot both be half-on.
+        """
+        if self.allow_password_auth_in_prod or not self.oidc_enabled:
+            return True
+        if self.app_env.strip().lower() != "prod":
+            return True
+        return not self.jwt_require_jwks_in_prod
 
     def integrations_use_stubs(self) -> bool:
         mode = (self.integrations_mode or "auto").strip().lower()

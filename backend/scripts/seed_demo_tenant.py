@@ -1392,6 +1392,33 @@ def seed_billing_and_analytics(cur) -> None:
             )
 
 
+TEMPLATE_ORG_ID = "11111111-1111-4111-8111-111111111111"
+
+
+def seed_workflow_definitions(cur) -> int:
+    """Copy workflow definitions from the template org (migrations seed them only there).
+
+    Without a definition, ERP submits start a workflow with no steps that completes
+    immediately without approving the entity, so nothing reaches the approvals inbox.
+    """
+    _set_org(cur, ORG_ID)
+    cur.execute(
+        """
+        INSERT INTO workflow.workflow_definitions (id, org_id, workflow_key, name, description, version, definition_json)
+        SELECT gen_random_uuid(), %s::uuid, t.workflow_key, t.name, t.description, t.version, t.definition_json
+        FROM workflow.workflow_definitions t
+        WHERE t.org_id = %s::uuid
+          AND t.is_active = TRUE
+          AND NOT EXISTS (
+            SELECT 1 FROM workflow.workflow_definitions d
+            WHERE d.org_id = %s::uuid AND d.workflow_key = t.workflow_key
+          )
+        """,
+        (ORG_ID, TEMPLATE_ORG_ID, ORG_ID),
+    )
+    return cur.rowcount or 0
+
+
 def seed(dsn: str, password: str) -> dict:
     today = date.today()
     summary: dict = {"org_id": ORG_ID, "company_id": COMPANY_ID}
@@ -1410,6 +1437,7 @@ def seed(dsn: str, password: str) -> dict:
             seed_ar(cur, today)
             seed_journals_and_gst(cur, today, periods)
             seed_billing_and_analytics(cur)
+            summary["workflow_definitions_copied"] = seed_workflow_definitions(cur)
 
             # Counts for report
             _set_org(cur, ORG_ID)

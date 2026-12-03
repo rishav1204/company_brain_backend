@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from neo4j.exceptions import ServiceUnavailable
 
 from app.api.deps import build_request_context
 from app.modules.finance_os.graph.schemas.graph_schema import GraphCopilotRequest, GraphCopilotResponse, GraphSearchResponse
@@ -51,7 +52,10 @@ def sync_entity(entity_type: str, entity_id: str, context=Depends(build_request_
 @router.post("/rebuild")
 def rebuild(context=Depends(build_request_context)) -> dict:
     require_graph_write(context.user)
-    result = rebuild_org(context.org_id, trace_id=context.request_id)
+    try:
+        result = rebuild_org(context.org_id, trace_id=context.request_id)
+    except (ServiceUnavailable, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Graph database (Neo4j) is unavailable") from exc
     return {"status": "completed", "result": result}
 
 

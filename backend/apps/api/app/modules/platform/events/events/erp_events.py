@@ -124,7 +124,7 @@ def emit_gst_return_generated(org_id: str, *, return_id: str, period: str | None
     return platform_event_service.publish(
         event_type="erp.gst.return.generated",
         org_id=org_id,
-        source="erp.compliance",
+        source="erp.tax",
         entity_type="gst_return",
         entity_id=return_id,
         payload={"entity_type": "gst_return", "entity_id": return_id, "period": period},
@@ -136,7 +136,7 @@ def emit_reconciliation_pending(org_id: str, *, reconciliation_id: str, trace_id
     return platform_event_service.publish(
         event_type="erp.reconciliation.pending",
         org_id=org_id,
-        source="erp.treasury",
+        source="erp.reconciliation",
         entity_type="reconciliation",
         entity_id=reconciliation_id,
         payload={"entity_type": "reconciliation", "entity_id": reconciliation_id},

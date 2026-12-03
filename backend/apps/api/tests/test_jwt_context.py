@@ -25,12 +25,17 @@ def build_token(org_id: str, user_id: str, roles: list[str]) -> str:
 
 
 def test_bearer_token_context() -> None:
-    token = build_token("org-demo", "user-jwt", ["tenant_admin"])
-    response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["org_id"] == "org-demo"
-    assert body["user_id"] == "user-jwt"
+    prev_env = settings.app_env
+    settings.app_env = "dev"
+    try:
+        token = build_token("org-demo", "user-jwt", ["tenant_admin"])
+        response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["org_id"] == "org-demo"
+        assert body["user_id"] == "user-jwt"
+    finally:
+        settings.app_env = prev_env
 
 
 def test_invalid_bearer_token_rejected() -> None:
@@ -42,9 +47,13 @@ def test_prod_requires_jwks_configuration() -> None:
     prev_env = settings.app_env
     prev_require = settings.jwt_require_jwks_in_prod
     prev_jwks = settings.jwt_jwks_url
+    prev_password = settings.allow_password_auth_in_prod
+    prev_oidc = settings.oidc_enabled
     settings.app_env = "prod"
     settings.jwt_require_jwks_in_prod = True
     settings.jwt_jwks_url = ""
+    settings.allow_password_auth_in_prod = False
+    settings.oidc_enabled = True
     try:
         token = build_token("org-demo", "user-jwt", ["tenant_admin"])
         response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
@@ -54,3 +63,33 @@ def test_prod_requires_jwks_configuration() -> None:
         settings.app_env = prev_env
         settings.jwt_require_jwks_in_prod = prev_require
         settings.jwt_jwks_url = prev_jwks
+        settings.allow_password_auth_in_prod = prev_password
+        settings.oidc_enabled = prev_oidc
+
+
+def test_prod_password_auth_verifies_self_issued_token() -> None:
+    prev = (
+        settings.app_env,
+        settings.jwt_require_jwks_in_prod,
+        settings.allow_password_auth_in_prod,
+        settings.oidc_enabled,
+        settings.iam_use_db_auth,
+    )
+    settings.app_env = "prod"
+    settings.jwt_require_jwks_in_prod = False
+    settings.allow_password_auth_in_prod = True
+    settings.oidc_enabled = False
+    settings.iam_use_db_auth = False
+    try:
+        token = build_token("org-demo", "user-jwt", ["tenant_admin"])
+        response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        assert response.json()["user_id"] == "user-jwt"
+    finally:
+        (
+            settings.app_env,
+            settings.jwt_require_jwks_in_prod,
+            settings.allow_password_auth_in_prod,
+            settings.oidc_enabled,
+            settings.iam_use_db_auth,
+        ) = prev

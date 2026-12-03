@@ -65,7 +65,7 @@ class AccountService:
         return row
 
     def list(self, org_id: str, *, company_id: str | None = None) -> list[dict]:
-        return account_repository.list(org_id, company_id=company_id)
+        return account_repository.list(org_id, company_id=company_id, limit=2000, all_companies=company_id is None)
 
     def update(self, org_id: str, *, account_id: str, account_name: str, parent_account_id: str | None) -> dict:
         # Enforce type immutability by only allowing name/parent changes.

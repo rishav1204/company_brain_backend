@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 import asyncio
 import json
@@ -46,19 +47,24 @@ def action_center_poll(
 
 @router.get("/realtime/action-center/sse")
 async def action_center_sse(
+    request: Request,
     context=Depends(build_request_context),
     channel: str | None = Query(default=None),
 ) -> StreamingResponse:
-    subscription_service.subscribe(context.org_id, context.user_id, channel or "action_center")
+    await run_in_threadpool(subscription_service.subscribe, context.org_id, context.user_id, channel or "action_center")
     metrics_store.incr_notification_realtime_connection()
 
     async def event_generator():
         cursor = 0
-        while True:
-            events, cursor = event_stream_dispatcher.since(context.org_id, cursor, channel=channel)
+        while not await request.is_disconnected():
+            events, cursor = await asyncio.to_thread(event_stream_dispatcher.since, context.org_id, cursor, channel=channel)
+            sent = False
             for event in events:
                 if event.get("toast") or "notification." in str(event.get("event_type", "")):
+                    sent = True
                     yield f"data: {json.dumps(event)}\n\n"
+            if not sent:
+                yield ": keep-alive\n\n"
             await asyncio.sleep(2)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

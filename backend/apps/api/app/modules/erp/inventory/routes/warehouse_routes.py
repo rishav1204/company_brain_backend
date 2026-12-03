@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.modules.erp.inventory.schemas.inventory_schema import WarehouseCreateRequest
@@ -21,7 +23,7 @@ def create_warehouse(request: WarehouseCreateRequest, context=Depends(require_in
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"request_id": context.request_id, "warehouse": wh}
+    return {"request_id": context.request_id, "item": wh, "warehouse": wh}
 
 
 @router.get("", include_in_schema=True)
@@ -33,7 +35,11 @@ def list_warehouses(context=Depends(require_inventory_read)) -> dict:
 
 @router.get("/{warehouse_id}")
 def get_warehouse(warehouse_id: str, context=Depends(require_inventory_read)) -> dict:
+    try:
+        UUID(warehouse_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Warehouse not found") from exc
     wh = warehouse_service.get(context.org_id, warehouse_id=warehouse_id)
     if not wh:
         raise HTTPException(status_code=404, detail="Warehouse not found")
-    return {"request_id": context.request_id, "warehouse": wh}
+    return {"request_id": context.request_id, "item": wh, "warehouse": wh}

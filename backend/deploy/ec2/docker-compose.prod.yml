@@ -11,6 +11,16 @@ services:
       - /opt/company-brain/.env
     environment:
       APP_ENV: prod
+      DEPLOY_PROFILE: beta
+      INTEGRATIONS_MODE: stub
+      ALLOW_PASSWORD_AUTH_IN_PROD: "true"
+      IAM_SKIP_MFA_IN_DEV: "false"
+      JWT_REQUIRE_JWKS_IN_PROD: "false"
+      JWT_ISSUER: https://example-issuer
+      JWT_AUDIENCE: company-brain-api
+      EVENT_FINANCIAL_EMIT_FAIL_OPEN: "false"
+      REDIS_REQUIRE_TLS: "false"
+      CLAMAV_ENABLED: "false"
       STORAGE_PROVIDER: s3
       AWS_REGION: ap-south-1
       DOCUMENTS_S3_BUCKET: ${DOCUMENTS_S3_BUCKET:-company-brain-docs-prod}
@@ -38,6 +48,16 @@ services:
       - /opt/company-brain/.env
     environment:
       APP_ENV: prod
+      DEPLOY_PROFILE: beta
+      INTEGRATIONS_MODE: stub
+      ALLOW_PASSWORD_AUTH_IN_PROD: "true"
+      IAM_SKIP_MFA_IN_DEV: "false"
+      JWT_REQUIRE_JWKS_IN_PROD: "false"
+      JWT_ISSUER: https://example-issuer
+      JWT_AUDIENCE: company-brain-api
+      EVENT_FINANCIAL_EMIT_FAIL_OPEN: "false"
+      REDIS_REQUIRE_TLS: "false"
+      CLAMAV_ENABLED: "false"
       STORAGE_PROVIDER: s3
       AWS_REGION: ap-south-1
       DOCUMENTS_S3_BUCKET: ${DOCUMENTS_S3_BUCKET:-company-brain-docs-prod}
@@ -60,6 +80,16 @@ services:
       - /opt/company-brain/.env
     environment:
       APP_ENV: prod
+      DEPLOY_PROFILE: beta
+      INTEGRATIONS_MODE: stub
+      ALLOW_PASSWORD_AUTH_IN_PROD: "true"
+      IAM_SKIP_MFA_IN_DEV: "false"
+      JWT_REQUIRE_JWKS_IN_PROD: "false"
+      JWT_ISSUER: https://example-issuer
+      JWT_AUDIENCE: company-brain-api
+      EVENT_FINANCIAL_EMIT_FAIL_OPEN: "false"
+      REDIS_REQUIRE_TLS: "false"
+      CLAMAV_ENABLED: "false"
       STORAGE_PROVIDER: s3
       AWS_REGION: ap-south-1
       DOCUMENTS_S3_BUCKET: ${DOCUMENTS_S3_BUCKET:-company-brain-docs-prod}

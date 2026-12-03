@@ -45,5 +45,10 @@ def test_rls_blocks_cross_tenant_user_read() -> None:
             )
             count = int(cur.fetchone()["cnt"])
     if count != 0:
+        if os.getenv("REQUIRE_APP_RLS_ROLE", "").strip() == "1":
+            pytest.fail(
+                "Connected database role bypasses row-level security. "
+                "Use the flora_app role from scripts/create_app_db_role.py."
+            )
         pytest.skip("RLS not enforcing cross-tenant isolation on core.users in this database")
     assert count == 0

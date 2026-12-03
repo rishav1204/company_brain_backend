@@ -91,8 +91,7 @@ def consolidated_trial_balance(run_id: str, context=Depends(build_request_contex
                 """,
                 (context.org_id, run_id),
             )
-            cols = [d[0] for d in cur.description]
-            items = [dict(zip(cols, row)) for row in cur.fetchall()]
+            items = [dict(row) for row in cur.fetchall()]
     return {"request_id": context.request_id, "items": items}
 
 

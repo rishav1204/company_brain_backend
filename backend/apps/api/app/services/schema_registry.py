@@ -52,6 +52,37 @@ def table_ready(schema: str, table: str) -> bool:
     return _cache_set(key, ready)
 
 
+def column_ready(schema: str, table: str, column: str, *, conn=None) -> bool:
+    key = f"{schema}.{table}.{column}"
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+
+    def _probe(c) -> bool:
+        with c.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = %s AND table_name = %s AND column_name = %s
+                LIMIT 1
+                """,
+                (schema, table, column),
+            )
+            return cur.fetchone() is not None
+
+    try:
+        if conn is not None:
+            ready = _probe(conn)
+        else:
+            with get_db_conn() as c:
+                ready = _probe(c)
+    except Exception:
+        logger.debug("schema_registry column probe failed %s", key, exc_info=True)
+        return False
+    return _cache_set(key, ready)
+
+
 def set_core_ready(ready: bool) -> None:
     global _core_ready
     with _lock:

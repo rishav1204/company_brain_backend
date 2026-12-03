@@ -36,9 +36,15 @@ def create_customer(request: CustomerCreateRequest, context=Depends(require_ar_a
 
 
 @router.get("/customers")
-def list_customers(context=Depends(require_ar_read), status: str | None = Query(default=None)) -> dict:
-    items = customer_service.list_customers(context.org_id, status=status)
-    return {"request_id": context.request_id, "items": items}
+def list_customers(
+    context=Depends(require_ar_read),
+    status: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=128),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> dict:
+    items = customer_service.list_customers(context.org_id, status=status, q=q, limit=limit, offset=offset)
+    return {"request_id": context.request_id, "items": items, "limit": limit, "offset": offset}
 
 
 @router.get("/customers/{customer_id}")

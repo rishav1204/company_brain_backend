@@ -49,11 +49,6 @@ class WorkflowIntelligencePipeline:
             if not wf_type:
                 snap = ingest.get("snapshot") or {}
                 wf_type = snap.get("workflow_type")
-        elif wf_type:
-            ingest = {"snapshot": None, "graph": []}
-        else:
-            raise ValueError("workflow_instance_id or workflow_type required")
-
         bottlenecks = bottleneck_service.list_bottlenecks(org_id, workflow_type=wf_type)
         if bottlenecks:
             emit_bottleneck_detected(
@@ -77,22 +72,28 @@ class WorkflowIntelligencePipeline:
 
         recommendations: list[dict] = []
         if wf_type:
-            recommendations = approval_optimization_service.generate(
-                org_id, workflow_type=wf_type, workflow_instance_id=instance_id
+            target_types = [wf_type]
+        else:
+            target_types = list(dict.fromkeys(b.get("workflow_type") for b in bottlenecks if b.get("workflow_type")))
+        for target_type in target_types:
+            generated = approval_optimization_service.generate(
+                org_id, workflow_type=target_type, workflow_instance_id=instance_id
             )
-            if recommendations:
-                emit_optimization_recommended(
+            if not generated:
+                continue
+            recommendations.extend(generated)
+            emit_optimization_recommended(
+                org_id,
+                {"workflow_type": target_type, "recommendations": generated},
+                trace_id=trace_id,
+            )
+            type_bottlenecks = [b for b in bottlenecks if b.get("workflow_type") in (None, target_type)]
+            if type_bottlenecks:
+                write_pattern_memory(
                     org_id,
-                    {"workflow_type": wf_type, "recommendations": recommendations},
-                    trace_id=trace_id,
+                    workflow_type=target_type,
+                    pattern=f"bottleneck at {type_bottlenecks[0].get('step_key')}",
                 )
-                if bottlenecks:
-                    top = bottlenecks[0]
-                    write_pattern_memory(
-                        org_id,
-                        workflow_type=wf_type,
-                        pattern=f"bottleneck at {top.get('step_key')}",
-                    )
 
         health = workflow_insight_service.health(org_id)
         emit_health_updated(org_id, health, trace_id=trace_id)

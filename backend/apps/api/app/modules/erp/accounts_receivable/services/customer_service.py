@@ -61,8 +61,16 @@ class CustomerService:
         addresses = customer_address_repository.list_by_customer(org_id, customer_id=customer_id)
         return {"customer": customer, "addresses": addresses}
 
-    def list_customers(self, org_id: str, *, status: str | None = None) -> list[dict]:
-        return customer_repository.list(org_id, status=status)
+    def list_customers(
+        self,
+        org_id: str,
+        *,
+        status: str | None = None,
+        q: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict]:
+        return customer_repository.list(org_id, status=status, q=q, limit=limit, offset=offset)
 
     def update_customer(
         self,

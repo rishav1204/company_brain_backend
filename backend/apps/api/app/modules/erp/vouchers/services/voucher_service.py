@@ -100,7 +100,10 @@ class VoucherService:
         limit: int = 100,
         offset: int = 0,
         branch_ids: list[str] | None = None,
-    ) -> list[dict]:
+        date_from: str | None = None,
+        date_to: str | None = None,
+        q: str | None = None,
+    ) -> dict:
         return voucher_repository.list(
             org_id,
             voucher_type=voucher_type,
@@ -108,7 +111,68 @@ class VoucherService:
             limit=limit,
             offset=offset,
             branch_ids=branch_ids,
+            date_from=date_from,
+            date_to=date_to,
+            q=q,
         )
+
+    def update_draft(
+        self,
+        org_id: str,
+        *,
+        voucher_id: str,
+        voucher_date: str | None = None,
+        narration: str | None = None,
+        narration_set: bool = False,
+        lines: list[dict] | None = None,
+        actor_id: str | None = None,
+    ) -> dict:
+        item = self.get(org_id, voucher_id=voucher_id)
+        voucher = item["voucher"]
+        status = str(voucher.get("status") or "")
+        if status not in EDITABLE_STATUSES:
+            raise ValueError("Only a draft or validated voucher can be edited")
+        metadata = voucher.get("metadata") if isinstance(voucher.get("metadata"), dict) else {}
+        if metadata.get("projected"):
+            raise ValueError("Projected vouchers are records of another document and cannot be edited")
+        if lines is not None:
+            if not lines:
+                raise ValueError("Voucher requires at least one line")
+            for line in lines:
+                if not str(line.get("account_id") or "").strip():
+                    raise ValueError("Each voucher line requires account_id")
+                for key in ("cost_center_id", "party_id", "reference_id"):
+                    if not str(line.get(key) or "").strip():
+                        line[key] = None
+                debit = float(line.get("debit_amount") or 0)
+                credit = float(line.get("credit_amount") or 0)
+                if debit > 0 and credit > 0:
+                    raise ValueError("Voucher line cannot have both debit and credit")
+                if debit == 0 and credit == 0:
+                    raise ValueError("Voucher line must have a debit or a credit amount")
+                if debit < 0 or credit < 0:
+                    raise ValueError("Voucher line amounts cannot be negative")
+        changed = lines is not None or voucher_date is not None or narration_set
+        if not changed:
+            return item
+        next_status = "draft" if status == "validated" else status
+        stored_lines = lines if lines is not None else item["lines"]
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            if lines is not None:
+                voucher_line_repository.replace_lines_conn(conn, org_id, voucher_id=voucher_id, lines=lines)
+            voucher_repository.update_header_conn(
+                conn,
+                org_id,
+                voucher_id=voucher_id,
+                voucher_date=voucher_date,
+                narration=narration,
+                narration_set=narration_set,
+                total_amount=self._total_amount(stored_lines),
+                status=next_status,
+            )
+        self._audit(org_id, voucher_id=voucher_id, action="voucher.updated", actor_id=actor_id)
+        return self.get(org_id, voucher_id=voucher_id)
 
     def validate(self, org_id: str, *, voucher_id: str) -> dict:
         item = self.get(org_id, voucher_id=voucher_id)

@@ -97,37 +97,105 @@ class VoucherRepository:
         limit: int = 100,
         offset: int = 0,
         branch_ids: list[str] | None = None,
-    ) -> list[dict]:
+        date_from: str | None = None,
+        date_to: str | None = None,
+        q: str | None = None,
+    ) -> dict:
         limit = max(1, min(int(limit or 100), 500))
         offset = max(0, int(offset or 0))
-        where = ["org_id = %s::uuid"]
+        where = ["v.org_id = %s::uuid"]
         params: list = [org_id]
         if voucher_type:
-            where.append("voucher_type = %s")
+            where.append("v.voucher_type = %s")
             params.append(voucher_type)
         if status:
-            where.append("status = %s")
+            where.append("v.status = %s")
             params.append(status)
         if branch_ids:
-            where.append("(branch_id IS NULL OR branch_id::text = ANY(%s))")
+            where.append("(v.branch_id IS NULL OR v.branch_id::text = ANY(%s))")
             params.append([str(b) for b in branch_ids])
-        params.extend([limit, offset])
+        if date_from:
+            where.append("v.voucher_date >= %s::date")
+            params.append(date_from)
+        if date_to:
+            where.append("v.voucher_date <= %s::date")
+            params.append(date_to)
+        if q:
+            where.append(
+                """(
+                    v.voucher_number ILIKE %s ESCAPE '\\'
+                    OR v.narration ILIKE %s ESCAPE '\\'
+                    OR EXISTS (
+                        SELECT 1 FROM erp.voucher_lines lq
+                        WHERE lq.org_id = v.org_id AND lq.voucher_id = v.id
+                          AND lq.narration ILIKE %s ESCAPE '\\'
+                    )
+                )"""
+            )
+            params.extend([q, q, q])
+        where_sql = " AND ".join(where)
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
                 cur.execute(
                     f"""
-                    SELECT id::text, voucher_number, voucher_type, voucher_date::text, status,
-                           total_amount::float8, journal_id::text, reference_type, source_module,
-                           created_at::text
-                    FROM erp.vouchers
-                    WHERE {' AND '.join(where)}
-                    ORDER BY voucher_date DESC, created_at DESC
-                    LIMIT %s OFFSET %s
+                    SELECT COUNT(DISTINCT v.id) AS total,
+                           COALESCE(SUM(l.debit_amount), 0)::float8 AS debit_total,
+                           COALESCE(SUM(l.credit_amount), 0)::float8 AS credit_total
+                    FROM erp.vouchers v
+                    LEFT JOIN erp.voucher_lines l
+                      ON l.org_id = v.org_id AND l.voucher_id = v.id
+                    WHERE {where_sql}
                     """,
                     params,
                 )
-                return [dict(r) for r in cur.fetchall()]
+                totals = dict(cur.fetchone() or {})
+                cur.execute(
+                    f"""
+                    SELECT v.id::text, v.voucher_number, v.voucher_type, v.voucher_date::text, v.status,
+                           v.total_amount::float8, v.narration, v.journal_id::text, v.reference_type,
+                           v.reference_id::text, v.source_module, v.created_at::text
+                    FROM erp.vouchers v
+                    WHERE {where_sql}
+                    ORDER BY v.voucher_date DESC, v.created_at DESC
+                    LIMIT %s OFFSET %s
+                    """,
+                    [*params, limit, offset],
+                )
+                items = [dict(r) for r in cur.fetchall()]
+        return {
+            "items": items,
+            "total": int(totals.get("total") or 0),
+            "debit_total": float(totals.get("debit_total") or 0),
+            "credit_total": float(totals.get("credit_total") or 0),
+        }
+
+    def update_header_conn(
+        self,
+        conn,
+        org_id: str,
+        *,
+        voucher_id: str,
+        voucher_date: str | None,
+        narration: str | None,
+        narration_set: bool,
+        total_amount: float,
+        status: str,
+    ) -> None:
+        set_rls_org(conn, org_id)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE erp.vouchers
+                SET voucher_date = COALESCE(%s::date, voucher_date),
+                    narration = CASE WHEN %s THEN %s ELSE narration END,
+                    total_amount = %s::numeric,
+                    status = %s,
+                    updated_at = NOW()
+                WHERE org_id = %s::uuid AND id = %s::uuid
+                """,
+                (voucher_date, narration_set, narration, total_amount, status, org_id, voucher_id),
+            )
 
     def set_status(
         self,

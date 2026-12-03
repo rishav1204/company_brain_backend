@@ -1,7 +1,25 @@
+import re
+from datetime import date
 from typing import Any
 
 from app.services.db import get_db_conn, set_rls_org
 from app.services.repository_pagination import clamp_limit
+
+_MONTH_DAY = re.compile(r"^(\d{1,2})-(\d{1,2})$")
+
+
+def _normalize_fy_start(value: str | None) -> str:
+    """core.companies.financial_year_start is a DATE; accept 'MM-DD' as the start of the current FY."""
+    raw = (value or "04-01").strip()
+    match = _MONTH_DAY.match(raw)
+    if not match:
+        return raw
+    month, day = int(match.group(1)), int(match.group(2))
+    today = date.today()
+    start = date(today.year, month, day)
+    if start > today:
+        start = date(today.year - 1, month, day)
+    return start.isoformat()
 
 
 class OrganizationRepository:
@@ -133,6 +151,7 @@ class OrganizationRepository:
         financial_year_start: str = "04-01",
         gstin: str | None = None,
     ) -> dict[str, Any]:
+        financial_year_start = _normalize_fy_start(financial_year_start)
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:

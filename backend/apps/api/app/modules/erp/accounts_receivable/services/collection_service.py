@@ -22,6 +22,26 @@ class CollectionService:
     def _receipt_number(self) -> str:
         return "RCT-" + uuid.uuid4().hex[:10].upper()
 
+    @staticmethod
+    def _split_bank_account(org_id: str, bank_account_id: str | None) -> tuple[str | None, str | None]:
+        """Accept a banking bank-account id or its GL ledger id; return (ledger_id, banking_id).
+
+        ``customer_receipts.bank_account_id`` references the chart of accounts.
+        """
+        raw = str(bank_account_id or "").strip()
+        if not raw:
+            return None, None
+        from app.modules.erp.banking.repositories.bank_account_repository import bank_account_repository
+
+        bank_row = bank_account_repository.get(org_id, bank_account_id=raw)
+        if bank_row:
+            ledger = bank_row.get("ledger_account_id")
+            if not ledger:
+                raise ValueError("The selected bank account has no ledger account mapped")
+            return str(ledger), raw
+        by_ledger = bank_account_repository.get_by_ledger_account(org_id, ledger_account_id=raw)
+        return raw, (str(by_ledger["id"]) if by_ledger else None)
+
     def record_receipt(
         self,
         org_id: str,
@@ -31,15 +51,17 @@ class CollectionService:
         amount: float,
         payment_mode: str,
         bank_account_id: str,
-        invoice_allocations: list[dict],
+        invoice_allocations: list[dict] | None = None,
         company_id: str | None = None,
         created_by: str | None = None,
         idempotency_key: str | None = None,
+        reference: str | None = None,
     ) -> dict:
+        invoice_allocations = invoice_allocations or []
         customer = customer_repository.get(org_id, customer_id=customer_id)
         if not customer:
             raise ValueError("Customer not found")
-        receipt_validator.validate_mode(payment_mode)
+        payment_mode = receipt_validator.normalize_mode(payment_mode)
         if amount <= 0:
             raise ValueError("Receipt amount must be positive")
 
@@ -60,7 +82,12 @@ class CollectionService:
                 f"Duplicate receipt detected (id={duplicate.get('id')}, number={duplicate.get('receipt_number')})"
             )
 
+        ledger_account_id, banking_account_id = self._split_bank_account(org_id, bank_account_id)
         receipt_meta: dict = {"allocations": invoice_allocations}
+        if banking_account_id:
+            receipt_meta["bank_account_id"] = banking_account_id
+        if reference:
+            receipt_meta["reference"] = reference
         if idempotency_key:
             receipt_meta["idempotency_key"] = idempotency_key
 
@@ -71,7 +98,7 @@ class CollectionService:
             receipt_date=receipt_date,
             amount=amount,
             payment_mode=payment_mode,
-            bank_account_id=bank_account_id,
+            bank_account_id=ledger_account_id,
             company_id=company_id,
             created_by=created_by,
             metadata=receipt_meta,

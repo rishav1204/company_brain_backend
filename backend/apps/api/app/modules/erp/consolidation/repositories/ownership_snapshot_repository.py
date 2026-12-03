@@ -84,8 +84,7 @@ class OwnershipSnapshotRepository:
                     """,
                     (org_id, consolidation_run_id, limit),
                 )
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+                return [dict(row) for row in cur.fetchall()]
 
 
 ownership_snapshot_repository = OwnershipSnapshotRepository()

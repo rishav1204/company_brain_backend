@@ -8,7 +8,8 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "running": frozenset({"waiting_approval", "executing", "completed", "failed", "cancelled", "escalated"}),
     "waiting_approval": frozenset({"approved", "rejected", "escalated", "cancelled", "timed_out"}),
     "approved": frozenset({"executing", "completed", "failed", "cancelled"}),
-    "executing": frozenset({"completed", "failed", "cancelled"}),
+    # The orchestrator walks steps while executing; reaching a human step pauses for approval.
+    "executing": frozenset({"waiting_approval", "completed", "failed", "cancelled"}),
     "completed": frozenset(),
     "failed": frozenset({"queued", "running", "cancelled"}),
     "cancelled": frozenset(),

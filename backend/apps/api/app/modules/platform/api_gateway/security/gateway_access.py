@@ -48,7 +48,6 @@ def enforce_gateway_action(
         action=policy_action,
         object_context=ObjectContext(object_type=object_type, object_id=object_id),
         attrs=attrs,
-        actor_type=attrs.get("actor_type"),
     )
     if not decision.allowed:
         raise HTTPException(status_code=403, detail=decision.reason or "Access denied")

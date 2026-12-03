@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class BankAccountCreateRequest(BaseModel):
@@ -33,9 +33,32 @@ class BankFeedSyncRequest(BaseModel):
     payload: dict = Field(default_factory=dict)
 
 
+PAYMENT_REQUEST_TYPES = ("vendor_payment", "salary", "tax_payment", "refund", "internal_transfer")
+BENEFICIARY_TYPES = ("vendor", "customer", "internal", "tax_authority", "employee")
+_BENEFICIARY_TYPE_ALIASES = {"other": "internal", "self": "internal", "bank": "internal"}
+
+
 class PaymentRequestCreate(BaseModel):
     payment_type: str
     beneficiary_type: str
+
+    @field_validator("payment_type")
+    @classmethod
+    def _check_payment_type(cls, value: str) -> str:
+        normalized = str(value or "").strip().lower()
+        if normalized not in PAYMENT_REQUEST_TYPES:
+            raise ValueError(f"payment_type must be one of: {', '.join(PAYMENT_REQUEST_TYPES)}")
+        return normalized
+
+    @field_validator("beneficiary_type")
+    @classmethod
+    def _check_beneficiary_type(cls, value: str) -> str:
+        normalized = str(value or "").strip().lower()
+        normalized = _BENEFICIARY_TYPE_ALIASES.get(normalized, normalized)
+        if normalized not in BENEFICIARY_TYPES:
+            raise ValueError(f"beneficiary_type must be one of: {', '.join(BENEFICIARY_TYPES)}")
+        return normalized
+
     beneficiary_ref: str | None = None
     bank_account_id: str
     amount: float = Field(gt=0)

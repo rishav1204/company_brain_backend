@@ -9,6 +9,7 @@ from psycopg.types.json import Json
 
 from app.core.config import settings
 from app.services.db import get_db_conn, set_rls_org
+from app.services.schema_registry import column_ready, table_ready
 
 
 # Outbox lifecycle (Wave 2)
@@ -37,46 +38,11 @@ def _payload_checksum(envelope: dict) -> str:
 
 class OutboxRepository:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema = 'platform' AND table_name = 'event_outbox'
-                        LIMIT 1
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        return table_ready("platform", "event_outbox")
 
     def wave2_columns_ready(self, conn=None) -> bool:
         """True when migration 085 metadata columns exist."""
-
-        def _check(c) -> bool:
-            with c.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'platform'
-                      AND table_name = 'event_outbox'
-                      AND column_name = 'payload_checksum'
-                    LIMIT 1
-                    """
-                )
-                return cur.fetchone() is not None
-
-        if conn is not None:
-            try:
-                return _check(conn)
-            except Exception:
-                return False
-        try:
-            with get_db_conn() as c:
-                return _check(c)
-        except Exception:
-            return False
+        return column_ready("platform", "event_outbox", "payload_checksum", conn=conn)
 
     def enqueue_with_conn(
         self,

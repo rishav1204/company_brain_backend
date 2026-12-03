@@ -34,8 +34,7 @@ def aggregate_entity_trial_balance(
                 """,
                 (org_id, fiscal_period_id, company_id, company_id),
             )
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+            return [dict(row) for row in cur.fetchall()]
 
 
 def merge_trial_balances(balances_by_company: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -133,5 +132,4 @@ def branch_pnl(
                 """,
                 (org_id, fiscal_period_id, branch_id),
             )
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+            return [dict(row) for row in cur.fetchall()]

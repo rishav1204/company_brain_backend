@@ -95,8 +95,7 @@ class ConsolidationRunRepository:
                 row = cur.fetchone()
                 if not row:
                     return None
-                cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return dict(row)
 
     def list_runs(self, org_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
         if not self.schema_ready():
@@ -115,8 +114,7 @@ class ConsolidationRunRepository:
                     """,
                     (org_id, limit),
                 )
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+                return [dict(row) for row in cur.fetchall()]
 
 
 consolidation_run_repository = ConsolidationRunRepository()

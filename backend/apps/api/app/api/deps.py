@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import Header, HTTPException, Request
 from jwt import InvalidTokenError
 
@@ -17,6 +19,19 @@ def _trace_from_request(request: Request | None) -> tuple[str | None, str | None
     ip_address = getattr(request.state, "client_ip", None) or (request.client.host if request.client else None)
     user_agent = getattr(request.state, "user_agent", None) or request.headers.get("user-agent")
     return trace_id, request_id, ip_address, user_agent
+
+
+def _active_company_from_request(request: Request | None) -> str | None:
+    """Optional ``X-Company-Id`` header: the FE's active company for multi-entity orgs."""
+    if request is None:
+        return None
+    raw = str(request.headers.get("x-company-id") or "").strip()
+    if not raw:
+        return None
+    try:
+        return str(UUID(raw))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="X-Company-Id must be a UUID") from exc
 
 
 def _is_sse_stream_path(path: str) -> bool:
@@ -184,6 +199,7 @@ def build_request_context(
             ip_address=ip_address,
             user_agent=user_agent,
         )
+        ctx.company_id = _active_company_from_request(request)
         if header_request_id:
             ctx.request_id = header_request_id
         return ctx

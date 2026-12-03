@@ -32,7 +32,12 @@ class ProductionGstnConnector(_HttpGstMixin):
     def submit_return(self, *, idempotency_key: str, payload: dict) -> CanonicalGSTReturn:
         cfg = load_gst_connector_config()
         if not cfg.gstn_configured:
-            return StubGstConnector().submit_return(idempotency_key=idempotency_key, payload=payload)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubGstConnector().submit_return(idempotency_key=idempotency_key, payload=payload),
+                operation="gstn.submit_return",
+            )
         try:
             url = f"{cfg.gstn_base_url.rstrip('/')}/returns/file"
             headers = {"X-API-Key": cfg.gstn_api_key} if cfg.gstn_api_key else {}
@@ -46,10 +51,13 @@ class ProductionGstnConnector(_HttpGstMixin):
                 raw=result,
             )
         except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="gstn.submit_return")
-            return StubGstConnector().submit_return(idempotency_key=idempotency_key, payload=payload)
+            return stub_or_fail(
+                lambda: StubGstConnector().submit_return(idempotency_key=idempotency_key, payload=payload),
+                operation="gstn.submit_return",
+                exc=exc,
+            )
 
 
 class ProductionIrpConnector(_HttpGstMixin):
@@ -63,10 +71,15 @@ class ProductionIrpConnector(_HttpGstMixin):
     def generate_irn(self, *, idempotency_key: str, payload: dict) -> CanonicalEInvoice:
         cfg = load_gst_connector_config()
         if not cfg.irp_configured:
-            stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
-            if stub and hasattr(stub, "generate_irn"):
-                return stub.generate_irn(idempotency_key=idempotency_key, payload=payload)
-            return StubGstConnector().generate_irn(idempotency_key=idempotency_key, payload=payload)  # type: ignore[return-value]
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            def _stub_irn():
+                stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
+                if stub and hasattr(stub, "generate_irn"):
+                    return stub.generate_irn(idempotency_key=idempotency_key, payload=payload)
+                return StubGstConnector().generate_irn(idempotency_key=idempotency_key, payload=payload)
+
+            return stub_or_fail(_stub_irn, operation="irp.generate_irn")
         try:
             url = f"{cfg.irp_base_url.rstrip('/')}/einvoice/generate"
             result = self._post_json(
@@ -82,19 +95,29 @@ class ProductionIrpConnector(_HttpGstMixin):
                 status=str(result.get("status") or "generated"),
                 raw=result,
             )
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
-            stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
-            if stub and hasattr(stub, "generate_irn"):
-                return stub.generate_irn(idempotency_key=idempotency_key, payload=payload)
-            raise
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            def _stub_irn():
+                stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
+                if stub and hasattr(stub, "generate_irn"):
+                    return stub.generate_irn(idempotency_key=idempotency_key, payload=payload)
+                raise exc
+
+            return stub_or_fail(_stub_irn, operation="irp.generate_irn", exc=exc)
 
     def cancel_irn(self, *, irn: str, reason: str = "") -> dict:
         cfg = load_gst_connector_config()
         if not cfg.irp_configured:
-            stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
-            if stub and hasattr(stub, "cancel_irn"):
-                return stub.cancel_irn(irn=irn, reason=reason)
-            return {"irn": irn, "status": "cancelled", "reason": reason}
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            def _stub_cancel():
+                stub = connector_registry.resolve(connector_type="irp", provider_name="gstn_irp")
+                if stub and hasattr(stub, "cancel_irn"):
+                    return stub.cancel_irn(irn=irn, reason=reason)
+                return {"irn": irn, "status": "cancelled", "reason": reason}
+
+            return stub_or_fail(_stub_cancel, operation="irp.cancel_irn")
         try:
             url = f"{cfg.irp_base_url.rstrip('/')}/einvoice/cancel"
             return self._post_json(
@@ -102,8 +125,14 @@ class ProductionIrpConnector(_HttpGstMixin):
                 {"irn": irn, "reason": reason},
                 headers={"X-Client-Id": cfg.irp_client_id, "X-Client-Secret": cfg.irp_client_secret},
             )
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
-            return {"irn": irn, "status": "cancelled", "reason": reason}
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: {"irn": irn, "status": "cancelled", "reason": reason},
+                operation="irp.cancel_irn",
+                exc=exc,
+            )
 
 
 class ProductionEwayConnector(_HttpGstMixin):
@@ -117,7 +146,12 @@ class ProductionEwayConnector(_HttpGstMixin):
     def generate_eway_bill(self, *, idempotency_key: str, payload: dict) -> dict:
         cfg = load_gst_connector_config()
         if not cfg.eway_configured:
-            return StubGstConnector().generate_eway_bill(idempotency_key=idempotency_key, payload=payload)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubGstConnector().generate_eway_bill(idempotency_key=idempotency_key, payload=payload),
+                operation="eway.generate",
+            )
         try:
             url = f"{cfg.eway_base_url.rstrip('/')}/ewaybill/generate"
             return self._post_json(
@@ -126,15 +160,23 @@ class ProductionEwayConnector(_HttpGstMixin):
                 headers={"X-Eway-Username": cfg.eway_username, "X-Eway-Password": cfg.eway_password},
             )
         except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="eway.generate")
-            return StubGstConnector().generate_eway_bill(idempotency_key=idempotency_key, payload=payload)
+            return stub_or_fail(
+                lambda: StubGstConnector().generate_eway_bill(idempotency_key=idempotency_key, payload=payload),
+                operation="eway.generate",
+                exc=exc,
+            )
 
     def cancel_eway_bill(self, *, eway_bill_no: str, reason: str = "") -> dict:
         cfg = load_gst_connector_config()
         if not cfg.eway_configured:
-            return StubGstConnector().cancel_eway_bill(eway_bill_no=eway_bill_no, reason=reason)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubGstConnector().cancel_eway_bill(eway_bill_no=eway_bill_no, reason=reason),
+                operation="eway.cancel",
+            )
         try:
             url = f"{cfg.eway_base_url.rstrip('/')}/ewaybill/cancel"
             return self._post_json(
@@ -143,10 +185,13 @@ class ProductionEwayConnector(_HttpGstMixin):
                 headers={"X-Eway-Username": cfg.eway_username, "X-Eway-Password": cfg.eway_password},
             )
         except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="eway.cancel")
-            return StubGstConnector().cancel_eway_bill(eway_bill_no=eway_bill_no, reason=reason)
+            return stub_or_fail(
+                lambda: StubGstConnector().cancel_eway_bill(eway_bill_no=eway_bill_no, reason=reason),
+                operation="eway.cancel",
+                exc=exc,
+            )
 
 
 connector_registry.register(ProductionGstnConnector())

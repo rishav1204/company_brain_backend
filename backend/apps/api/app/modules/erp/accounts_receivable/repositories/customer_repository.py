@@ -69,14 +69,28 @@ class CustomerRepository:
                 row = cur.fetchone()
                 return dict(row) if row else None
 
-    def list(self, org_id: str, *, status: str | None = None, limit: int = 100) -> list[dict]:
+    def list(
+        self,
+        org_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        q: str | None = None,
+    ) -> list[dict]:
         limit = max(1, min(limit, 500))
+        offset = max(0, int(offset or 0))
         where = ["org_id = %s::uuid"]
         params: list = [org_id]
         if status:
             where.append("status = %s")
             params.append(status)
-        params.append(limit)
+        search = str(q or "").strip()
+        if search:
+            pattern = f"%{search}%"
+            where.append("(customer_name ILIKE %s OR customer_code ILIKE %s OR COALESCE(gstin, '') ILIKE %s)")
+            params.extend([pattern, pattern, pattern])
+        params.extend([limit, offset])
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
@@ -87,7 +101,7 @@ class CustomerRepository:
                     FROM erp.customers
                     WHERE {' AND '.join(where)}
                     ORDER BY customer_name ASC
-                    LIMIT %s
+                    LIMIT %s OFFSET %s
                     """,
                     tuple(params),
                 )

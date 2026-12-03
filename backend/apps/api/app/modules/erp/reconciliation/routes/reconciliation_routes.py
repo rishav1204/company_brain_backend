@@ -123,6 +123,18 @@ def assign_exception(exception_id: str, request: ExceptionAssignRequest, context
     return {"request_id": context.request_id, "item": item}
 
 
+@router.get("/adjustment")
+def list_adjustments(
+    context=Depends(require_reconciliation_read),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict:
+    from app.modules.erp.reconciliation.repositories.adjustment_repository import adjustment_repository
+
+    items = adjustment_repository.list(context.org_id, status=status, limit=limit)
+    return {"request_id": context.request_id, "items": items}
+
+
 @router.post("/adjustment")
 def create_adjustment(request: ReconciliationAdjustmentCreate, context=Depends(require_reconciliation_admin)) -> dict:
     try:

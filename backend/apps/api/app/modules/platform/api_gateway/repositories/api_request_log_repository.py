@@ -1,26 +1,17 @@
 from __future__ import annotations
 
+import ipaddress as ip_address_module
 from uuid import uuid4
 
 from psycopg.types.json import Json
 
 from app.services.db import get_db_conn, set_rls_org
+from app.services.schema_registry import table_ready
 
 
 class ApiRequestLogRepository:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema='platform' AND table_name='api_request_log' LIMIT 1
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        return table_ready("platform", "api_request_log")
 
     def record(
         self,
@@ -35,6 +26,10 @@ class ApiRequestLogRepository:
         ip_address: str | None = None,
     ) -> dict:
         row_id = str(uuid4())
+        try:
+            ip_address = str(ip_address_module.ip_address(ip_address)) if ip_address else None
+        except ValueError:
+            ip_address = None
         if not self.schema_ready():
             return {"id": row_id, "status": "schema_not_ready"}
         with get_db_conn() as conn:
@@ -65,7 +60,7 @@ class ApiRequestLogRepository:
                     ),
                 )
                 conn.commit()
-                return {"id": cur.fetchone()[0]}
+                return {"id": cur.fetchone()["id"]}
 
 
 api_request_log_repository = ApiRequestLogRepository()

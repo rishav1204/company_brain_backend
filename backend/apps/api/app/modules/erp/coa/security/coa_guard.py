@@ -19,5 +19,7 @@ def require_finance_admin(context: RequestContext = Depends(build_request_contex
         return context
     if any("finance" in r and "admin" in r for r in roles):
         return context
+    if {"cfo", "controller"} & set(roles):
+        return context
     raise HTTPException(status_code=403, detail="Finance admin required for COA mutation")
 

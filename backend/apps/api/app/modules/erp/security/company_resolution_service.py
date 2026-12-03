@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from app.core.request_context import try_get_request_context
 from app.modules.core.iam.repositories.organization_repository import organization_repository
 from app.modules.erp.security.company_scope import require_company_id_for_erp_write
 from app.services.db import get_db_conn, set_rls_org
@@ -34,7 +35,12 @@ class CompanyResolutionService:
                     f"Unresolved company_id data quality flags ({unresolved}) — "
                     f"remediate via /erp/admin/company-data-quality before {operation}"
                 )
+        ctx = try_get_request_context()
+        if attrs is None and ctx is not None and str(ctx.org_id) == str(org_id):
+            attrs = ctx.attrs
         normalized = str(company_id or "").strip()
+        if not normalized and ctx is not None and str(ctx.org_id) == str(org_id):
+            normalized = str(ctx.company_id or "").strip()
         if normalized:
             return require_company_id_for_erp_write(
                 org_id=org_id,
@@ -42,19 +48,26 @@ class CompanyResolutionService:
                 operation=operation,
                 attrs=attrs,
             )
-        companies = organization_repository.list_companies(org_id, limit=10)
+        companies = organization_repository.list_companies(org_id, limit=50)
         if not companies:
             raise ValueError(f"No company configured for org {org_id}")
-        if len(companies) == 1:
+        active = [c for c in companies if str(c.get("status") or "active").lower() == "active"] or companies
+        allowed = (attrs or {}).get("allowed_company_ids")
+        if isinstance(allowed, list) and allowed:
+            allowed_set = {str(a) for a in allowed}
+            scoped = [c for c in active if str(c["id"]) in allowed_set]
+            if scoped:
+                active = scoped
+        if len(active) == 1:
             return require_company_id_for_erp_write(
                 org_id=org_id,
-                company_id=str(companies[0]["id"]),
+                company_id=str(active[0]["id"]),
                 operation=operation,
                 attrs=attrs,
             )
         raise ValueError(
             f"company_id is required for ERP operation: {operation} "
-            f"(org has {len(companies)} companies)"
+            f"(org has {len(active)} companies; send company_id in the body or the X-Company-Id header)"
         )
 
     def list_data_quality_flags(self, org_id: str, *, limit: int = 200) -> list[dict]:

@@ -11,18 +11,9 @@ from app.services.db import get_db_conn, set_rls_org
 
 class PlatformIdempotencyService:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema = 'platform' AND table_name = 'idempotency_keys'
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        from app.services.schema_registry import table_ready
+
+        return table_ready("platform", "idempotency_keys")
 
     def _hash_request(self, payload: dict) -> str:
         normalized = json.dumps(payload, sort_keys=True, default=str)

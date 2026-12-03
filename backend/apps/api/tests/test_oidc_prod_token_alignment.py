@@ -25,9 +25,13 @@ def test_oidc_prod_mode_requires_jwks_compatible_upstream_token() -> None:
     prev_env = settings.app_env
     prev_require = settings.jwt_require_jwks_in_prod
     prev_jwks = settings.jwt_jwks_url
+    prev_password = settings.allow_password_auth_in_prod
+    prev_oidc = settings.oidc_enabled
     settings.app_env = "prod"
     settings.jwt_require_jwks_in_prod = True
     settings.jwt_jwks_url = "https://example.invalid/jwks.json"
+    settings.allow_password_auth_in_prod = False
+    settings.oidc_enabled = True
     try:
         claims = {"sub": "user1", "org_id": "org-demo", "roles": ["tenant_admin"]}
         try:
@@ -42,6 +46,8 @@ def test_oidc_prod_mode_requires_jwks_compatible_upstream_token() -> None:
         settings.app_env = prev_env
         settings.jwt_require_jwks_in_prod = prev_require
         settings.jwt_jwks_url = prev_jwks
+        settings.allow_password_auth_in_prod = prev_password
+        settings.oidc_enabled = prev_oidc
 
 
 def test_oidc_non_prod_can_issue_local_api_session_token() -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 
 from app.modules.erp.gl.services.posting_service import POSTING_INTERNAL, posting_service
-from app.modules.erp.journals.events.journal_events import emit_journal_posted
+from app.modules.erp.journals.events.journal_events import emit_journal_posted, emit_journal_posted_with_conn
 from app.modules.erp.journals.events.posting_events import emit_posting_completed
 from app.modules.erp.journals.repositories.journal_line_repository import journal_line_repository
 from app.modules.erp.journals.repositories.journal_repository import journal_repository
@@ -96,11 +96,13 @@ class PostingOrchestrator:
         batch_id: str,
         posted_by: str | None,
         latency_ms: int = 0,
+        include_financial_event: bool = True,
     ) -> None:
         metrics_store.incr_journal_posting()
         if latency_ms:
             metrics_store.observe_journal_posting_latency_ms(latency_ms)
-        emit_journal_posted(org_id, journal_id, batch_id=batch_id, posted_by=posted_by)
+        if include_financial_event:
+            emit_journal_posted(org_id, journal_id, batch_id=batch_id, posted_by=posted_by)
         emit_posting_completed(org_id, journal_id, batch_id=batch_id, latency_ms=latency_ms)
         try:
             from app.modules.erp.journals.services.journal_realtime_service import journal_realtime_service
@@ -175,12 +177,23 @@ class PostingOrchestrator:
             }
         lines = journal_line_repository.list_by_journal(org_id, journal_id=journal_id)
         journal_validation_service.validate_post(org_id, journal=journal, lines=lines)
+        from app.core.config import settings as runtime_settings
+
+        fail_closed = not runtime_settings.event_financial_emit_fail_open
         try:
             with get_db_conn() as conn:
                 set_rls_org(conn, org_id)
                 result = self.post_journal_with_conn(
                     conn, org_id, journal_id=journal_id, posted_by=posted_by, defer_side_effects=True
                 )
+                if fail_closed and not result.get("idempotent"):
+                    emit_journal_posted_with_conn(
+                        conn,
+                        org_id,
+                        journal_id,
+                        batch_id=str(result.get("ledger_batch_id") or ""),
+                        posted_by=posted_by,
+                    )
         except ValueError:
             metrics_store.incr_journal_validation_failure()
             raise
@@ -195,6 +208,7 @@ class PostingOrchestrator:
             batch_id=str(result.get("ledger_batch_id") or ""),
             posted_by=posted_by,
             latency_ms=latency_ms,
+            include_financial_event=not fail_closed,
         )
         return result
 

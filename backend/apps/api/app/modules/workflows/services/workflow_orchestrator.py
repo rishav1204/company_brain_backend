@@ -119,7 +119,9 @@ class WorkflowOrchestrator:
             )
             uow.update_instance(
                 instance["id"],
-                status=apply_transition(instance.get("status") or "running", "waiting_approval"),
+                status=apply_transition(
+                    current_status=instance.get("status") or "running", target_status="waiting_approval"
+                ),
                 current_step_id=step["id"],
                 metadata={**metadata, "approval_chain": chain, "approval_level": int(first["level"])},
             )
@@ -216,7 +218,9 @@ class WorkflowOrchestrator:
             metadata = instance.get("metadata") or {}
 
             with workflow_uow(org_id) as uow:
-                executing = apply_transition(instance.get("status") or "approved", "executing")
+                executing = apply_transition(
+                    current_status=instance.get("status") or "approved", target_status="executing"
+                )
                 uow.update_instance(instance_id, status=executing)
             record_transition()
 
@@ -349,7 +353,7 @@ class WorkflowOrchestrator:
         with workflow_uow(org_id) as uow:
             uow.update_instance(
                 instance_id,
-                status=apply_transition("executing", "completed"),
+                status=apply_transition(current_status="executing", target_status="completed"),
                 completed=True,
             )
         workflow_events.emit_workflow_completed(org_id, instance_id, trace_id=trace_id)

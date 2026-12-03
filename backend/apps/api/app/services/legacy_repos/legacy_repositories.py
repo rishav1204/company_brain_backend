@@ -856,7 +856,16 @@ class MemoryRepository:
 
 
 class AuditRepository:
-    def create_log(self, org_id: str, actor_type: str, actor_id: str, event_type: str, object_ref: str, payload_jsonb: dict) -> dict:
+    def create_log(
+        self,
+        org_id: str,
+        actor_type: str,
+        actor_id: str,
+        event_type: str,
+        object_ref: str,
+        payload_jsonb: dict | None = None,
+    ) -> dict:
+        payload_jsonb = payload_jsonb or {}
         try:
             from app.core.request_context import get_request_context
 

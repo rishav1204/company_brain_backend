@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import time
+import weakref
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -30,8 +32,19 @@ def _connection_dsn() -> str:
     return dsn
 
 
+_CHECK_IDLE_AFTER_SECONDS = 20.0
+_last_returned: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
 def _check_pool_connection(conn) -> None:
-    """Discard stale connections (common with Neon pooler idle timeouts)."""
+    """Discard stale connections (common with Neon pooler idle timeouts).
+
+    Each probe costs several network round trips to a remote database, so only
+    connections that sat idle long enough to have been dropped are probed.
+    """
+    last = _last_returned.get(conn)
+    if last is not None and time.monotonic() - last < _CHECK_IDLE_AFTER_SECONDS:
+        return
     conn.rollback()
     with conn.cursor() as cur:
         cur.execute("SELECT 1")
@@ -40,6 +53,7 @@ def _check_pool_connection(conn) -> None:
 
 def _reset_pool_connection(conn) -> None:
     conn.rollback()
+    _last_returned[conn] = time.monotonic()
 
 
 def _get_pool() -> ConnectionPool:

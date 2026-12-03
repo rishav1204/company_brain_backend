@@ -144,8 +144,7 @@ class IntercompanyRepository:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
                 cur.execute(sql, tuple(params))
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+                return [dict(row) for row in cur.fetchall()]
 
     def list_balances(self, org_id: str, limit: int = 500) -> list[dict[str, Any]]:
         limit = clamp_limit(limit)
@@ -164,8 +163,7 @@ class IntercompanyRepository:
                     """,
                     (org_id, limit),
                 )
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+                return [dict(row) for row in cur.fetchall()]
 
     def match_pair(self, org_id: str, *, tx_id: str, matched_tx_id: str) -> dict[str, Any]:
         with get_db_conn() as conn:

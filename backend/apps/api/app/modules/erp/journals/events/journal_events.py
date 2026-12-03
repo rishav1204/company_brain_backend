@@ -51,7 +51,7 @@ def _safe_emit(kind: str, org_id: str, journal_id: str, **kwargs) -> None:
             kind=kind,
             error=str(exc),
         )
-        if not getattr(settings, "event_financial_emit_fail_open", True):
+        if not getattr(settings, "event_financial_emit_fail_open", False):
             raise
 
 
@@ -77,6 +77,34 @@ def emit_journal_posted(org_id: str, journal_id: str, *, batch_id: str, posted_b
         payload={"journal_id": journal_id, "batch_id": batch_id, "posted_by": posted_by},
         actor_id=posted_by,
     )
+
+
+def emit_journal_posted_with_conn(
+    conn,
+    org_id: str,
+    journal_id: str,
+    *,
+    batch_id: str,
+    posted_by: str | None = None,
+) -> None:
+    """Write journal.posted into the caller's transaction. Raises if it cannot be stored."""
+    from app.modules.platform.events.repositories.outbox_repository import outbox_repository
+    from app.modules.platform.events.services.event_service import platform_event_service
+
+    if not outbox_repository.schema_ready():
+        raise RuntimeError("Financial event outbox is not ready; journal post refused")
+    payload = {"journal_id": journal_id, "batch_id": batch_id, "posted_by": posted_by}
+    for event_type in ("journal.posted", "erp.journal.posted"):
+        platform_event_service.publish_with_conn(
+            conn,
+            event_type=event_type,
+            org_id=org_id,
+            source="erp.journals",
+            entity_type="journal",
+            entity_id=journal_id,
+            actor_id=posted_by,
+            payload=payload,
+        )
 
 
 def emit_journal_reversed(org_id: str, original_journal_id: str, *, reversal_journal_id: str) -> None:

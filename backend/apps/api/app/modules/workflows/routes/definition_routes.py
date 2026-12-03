@@ -13,12 +13,13 @@ router = APIRouter(prefix="/workflows/definitions", tags=["workflow-definitions"
 
 class DefinitionCreateRequest(BaseModel):
     workflow_key: str
-    name: str
+    name: str | None = None
     description: str | None = None
     definition_json: dict = Field(default_factory=dict)
 
 
-@router.post("/")
+@router.post("")
+@router.post("/", include_in_schema=False)
 def create_definition(
     request: DefinitionCreateRequest,
     context=Depends(require_workflow_permission("workflow.manage", mode="write")),
@@ -28,7 +29,7 @@ def create_definition(
     row = workflow_repo.create_definition(
         org_id=context.org_id,
         workflow_key=request.workflow_key,
-        name=request.name,
+        name=request.name or request.workflow_key,
         description=request.description,
         definition_json=request.definition_json,
     )

@@ -8,25 +8,12 @@ from uuid import uuid4
 from psycopg.types.json import Json
 
 from app.services.db import get_db_conn, set_rls_org
+from app.services.schema_registry import table_ready
 
 
 class WorkflowRepository:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT EXISTS (
-                            SELECT 1 FROM information_schema.tables
-                            WHERE table_schema = 'workflow' AND table_name = 'workflow_instances'
-                        ) AS ok
-                        """
-                    )
-                    row = cur.fetchone()
-                    return bool(row and row.get("ok"))
-        except Exception:
-            return False
+        return table_ready("workflow", "workflow_instances")
 
     def get_definition_by_key(self, org_id: str, workflow_key: str) -> dict[str, Any] | None:
         with get_db_conn() as conn:

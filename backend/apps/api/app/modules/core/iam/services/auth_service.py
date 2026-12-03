@@ -23,7 +23,12 @@ from app.modules.core.iam.services.auth_audit_service import record_auth_event
 from app.modules.core.iam.services.session_policy_service import enforce_concurrent_session_limit
 from app.modules.core.iam.services.token_revocation import revoke_access_token_jti
 from app.services.trace import trace_span
-from app.modules.core.iam.services.refresh_grace import get_grace_result, store_grace_result
+from app.modules.core.iam.services.refresh_grace import (
+    get_grace_result,
+    mark_inflight,
+    store_grace_result,
+    wait_for_grace_result,
+)
 from app.modules.core.iam.services.session_service import (
     consume_refresh_session,
     create_refresh_session,
@@ -35,6 +40,15 @@ from app.services.metrics import metrics_store
 
 class AuthError(Exception):
     pass
+
+
+class AuthRetryableError(AuthError):
+    """Transient refresh failure: the client should retry and keep its session."""
+
+    def __init__(self, message: str, *, status_code: int = 409, retry_after: int = 1) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
 
 
 def iam_db_enabled() -> bool:
@@ -291,19 +305,23 @@ def refresh(*, refresh_token: str, mfa_code: str | None = None, rate_limit_key: 
         if rate_limit_key:
             decision = refresh_rate_limiter.check(rate_limit_key)
             if not decision.allowed:
-                raise AuthError("Too many refresh attempts")
+                raise AuthRetryableError("Too many refresh attempts", status_code=429, retry_after=10)
 
         grace = get_grace_result(refresh_token)
         if grace:
             metrics_store.incr_iam_token_refresh()
             return grace
 
+        first_refresh = mark_inflight(refresh_token)
         session, reuse_detected = consume_refresh_session(refresh_token)
         if reuse_detected:
-            grace = get_grace_result(refresh_token)
+            grace = get_grace_result(refresh_token) if first_refresh else wait_for_grace_result(refresh_token)
             if grace:
                 metrics_store.incr_iam_token_refresh()
                 return grace
+            if not first_refresh:
+                # A concurrent refresh of the same token is rotating it; not a replay.
+                raise AuthRetryableError("Refresh already in progress; retry with the latest session")
             from app.modules.core.iam.repositories import session_repo
 
             token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()

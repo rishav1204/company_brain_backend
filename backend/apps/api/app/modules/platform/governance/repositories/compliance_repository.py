@@ -6,23 +6,12 @@ from uuid import uuid4
 from psycopg.types.json import Json
 
 from app.services.db import get_db_conn, set_rls_org
+from app.services.schema_registry import table_ready
 
 
 class ComplianceRepository:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema = 'compliance' AND table_name = 'compliance_events'
-                        LIMIT 1
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        return table_ready("compliance", "compliance_events")
 
     def record(
         self,

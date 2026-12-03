@@ -12,7 +12,7 @@ router = APIRouter(tags=["finance-os-memory-retrieval"])
 
 @router.get("/search", response_model=MemorySearchResponse)
 def search_memory(
-    q: str,
+    q: str = "",
     memory_type: str | None = None,
     entity_type: str | None = None,
     entity_id: str | None = None,

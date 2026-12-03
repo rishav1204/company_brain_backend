@@ -9,6 +9,9 @@ from app.modules.core.iam.services.api_key_auth_service import scope_allows
 from app.modules.core.iam.services.rbac_service import has_permission, list_role_names
 
 _FINANCE_ADMIN_ROLE_FRAGMENTS = ("finance_admin", "ap_manager", "ar_manager", "gl_manager", "gl_admin")
+# Finance leadership roles are granted the full permission catalog (migration 009),
+# so they qualify regardless of also holding tenant_admin.
+_FINANCE_LEADERSHIP_ROLES = frozenset({"cfo", "controller"})
 
 
 def db_roles_for_user(org_id: str, user_id: str) -> list[str]:
@@ -22,6 +25,8 @@ def db_has_role(org_id: str, user_id: str, role_name: str) -> bool:
 
 def db_finance_admin(org_id: str, user_id: str) -> bool:
     roles = {r.lower() for r in db_roles_for_user(org_id, user_id)}
+    if roles & _FINANCE_LEADERSHIP_ROLES:
+        return True
     if "tenant_admin" in roles:
         return False
     return any(any(frag in r for frag in _FINANCE_ADMIN_ROLE_FRAGMENTS) for r in roles)

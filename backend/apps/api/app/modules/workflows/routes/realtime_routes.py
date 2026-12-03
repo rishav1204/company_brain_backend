@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.modules.workflows.middleware.workflow_permission_guard import require_workflow_permission
@@ -22,15 +23,17 @@ def workflow_event_stream(
 
 
 @router.get("/stream/sse")
-def workflow_sse(context=Depends(require_workflow_permission("workflow.read"))):
-    def generate():
+async def workflow_sse(request: Request, context=Depends(require_workflow_permission("workflow.read"))):
+    # Must stay async: a sync generator runs in the shared threadpool and, while no
+    # events arrive, never returns control, so each closed tab would pin a thread forever.
+    async def generate():
         cursor = 0
-        while True:
-            events, cursor = workflow_realtime_hub.since(context.org_id, cursor)
+        while not await request.is_disconnected():
+            events, cursor = await asyncio.to_thread(workflow_realtime_hub.since, context.org_id, cursor)
             for event in events:
                 yield f"data: {json.dumps(event)}\n\n"
-            import time
-
-            time.sleep(2)
+            if not events:
+                yield ": keep-alive\n\n"
+            await asyncio.sleep(2)
 
     return StreamingResponse(generate(), media_type="text/event-stream")

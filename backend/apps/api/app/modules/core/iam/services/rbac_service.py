@@ -121,6 +121,12 @@ def permission_key_for_action(action: str, object_type: str = "") -> str:
     }
     if action in action_permission_map:
         return action_permission_map[action]
+    object_action_permission_map = {
+        ("workflow", "approve"): "approval.decide",
+        ("workflow", "reject"): "approval.decide",
+    }
+    if (object_type, action) in object_action_permission_map:
+        return object_action_permission_map[(object_type, action)]
     if object_type and action:
         candidate = f"{object_type}.{action}"
         if candidate.count(".") == 1:

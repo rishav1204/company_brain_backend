@@ -45,7 +45,12 @@ class ProductionBankConnector:
     def import_transactions(self, *, idempotency_key: str, payload: dict) -> list[CanonicalBankTransaction]:
         cfg = _bank_config()
         if not cfg["base_url"]:
-            return StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload),
+                operation="bank.import_transactions",
+            )
         try:
             result = self._post("/transactions/import", {"idempotency_key": idempotency_key, **payload})
             rows = result.get("transactions") if isinstance(result.get("transactions"), list) else [result]
@@ -64,12 +69,22 @@ class ProductionBankConnector:
                         raw=row,
                     )
                 )
-            return out or StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload)
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError, RuntimeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            if out:
+                return out
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="bank.import_transactions")
-            return StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload)
+            return stub_or_fail(
+                lambda: StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload),
+                operation="bank.import_transactions",
+            )
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError, RuntimeError) as exc:
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubBankConnector().import_transactions(idempotency_key=idempotency_key, payload=payload),
+                operation="bank.import_transactions",
+                exc=exc,
+            )
 
     def execute_payment(
         self,
@@ -82,8 +97,13 @@ class ProductionBankConnector:
     ) -> dict:
         cfg = _bank_config()
         if not cfg["base_url"]:
-            return StubBankConnector().execute_payment(
-                amount=amount, reference=reference, beneficiary=beneficiary, idempotency_key=idempotency_key
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubBankConnector().execute_payment(
+                    amount=amount, reference=reference, beneficiary=beneficiary, idempotency_key=idempotency_key
+                ),
+                operation="bank.execute_payment",
             )
         try:
             result = self._post(
@@ -104,10 +124,13 @@ class ProductionBankConnector:
                 "raw": result,
             }
         except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError, RuntimeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="bank.execute_payment")
-            return {"status": "failed", "reason": str(exc), "provider": self.provider_name}
+            return stub_or_fail(
+                lambda: {"status": "failed", "reason": str(exc), "provider": self.provider_name},
+                operation="bank.execute_payment",
+                exc=exc,
+            )
 
 
 connector_registry.register(ProductionBankConnector())

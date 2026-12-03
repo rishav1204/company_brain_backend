@@ -1,4 +1,8 @@
-"""Apply pending migrations using POSTGRES_DSN from backend/apps/api/.env."""
+"""Apply pending migrations using the owner DSN from backend/apps/api/.env.
+
+Prefers POSTGRES_ADMIN_DSN. POSTGRES_DSN is the application role (flora_app)
+and cannot own schema changes once row-level security is enforced.
+"""
 from __future__ import annotations
 
 import sys
@@ -16,15 +20,19 @@ from run_migrations import run  # noqa: E402
 def load_dsn() -> str:
     if not ENV_PATH.is_file():
         raise SystemExit(f"Missing env file: {ENV_PATH}")
+    found: dict[str, str] = {}
     for raw in ENV_PATH.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#") or "=" not in line:
             continue
-        if line.startswith("POSTGRES_DSN="):
-            value = line.split("=", 1)[1].strip()
-            if value and "USER:PASSWORD" not in value:
-                return value
-    raise SystemExit("POSTGRES_DSN not set in backend/apps/api/.env")
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if value and "USER:PASSWORD" not in value:
+            found[key.strip()] = value
+    dsn = found.get("POSTGRES_ADMIN_DSN") or found.get("POSTGRES_DSN") or ""
+    if not dsn:
+        raise SystemExit("POSTGRES_ADMIN_DSN or POSTGRES_DSN must be set in backend/apps/api/.env")
+    return dsn
 
 
 def main() -> int:

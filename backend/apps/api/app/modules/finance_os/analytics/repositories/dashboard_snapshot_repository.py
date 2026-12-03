@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import json
+
 from psycopg.types.json import Json
 
 from app.services.db import get_db_conn, set_rls_org
+
+
+def _dumps(value) -> str:
+    return json.dumps(value, default=str)
 
 
 class DashboardSnapshotRepository:
@@ -18,7 +24,7 @@ class DashboardSnapshotRepository:
                     DO UPDATE SET payload = EXCLUDED.payload, refreshed_at = now()
                     RETURNING snapshot_date::text, refreshed_at::text
                     """,
-                    (org_id, snapshot_date, Json(payload)),
+                    (org_id, snapshot_date, Json(payload, dumps=_dumps)),
                 )
                 return dict(cur.fetchone() or {})
 

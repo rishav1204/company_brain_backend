@@ -45,6 +45,8 @@ def require_workflow_permission(
             action=effective_action,
             object_context=ObjectContext(object_type=object_type, object_id="workflow"),
             attrs=context.attrs,
+            # An interactive user deciding an approval task is the human approval step itself.
+            human_approved=effective_action in {"approve", "reject"},
         )
         if decision.allowed:
             return context

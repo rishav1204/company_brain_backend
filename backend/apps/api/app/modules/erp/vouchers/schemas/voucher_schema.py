@@ -31,6 +31,19 @@ class VoucherApproveRequest(BaseModel):
     auto_post: bool = False
 
 
+class VoucherUpdateRequest(BaseModel):
+    voucher_date: str | None = Field(default=None, min_length=10, max_length=10)
+    narration: str | None = None
+    lines: list[VoucherLineInput] | None = None
+
+
+class VoucherSuggestRequest(BaseModel):
+    voucher_type: str | None = None
+    narration: str | None = None
+    party_type: str | None = None
+    party_id: str | None = None
+
+
 class PurchaseVoucherCreateRequest(BaseModel):
     voucher_date: str
     vendor_id: str | None = None

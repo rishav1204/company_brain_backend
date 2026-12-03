@@ -59,6 +59,26 @@ class AdjustmentRepository:
                 row = cur.fetchone()
                 return dict(row) if row else None
 
+    def list(self, org_id: str, *, status: str | None = None, limit: int = 200) -> list[dict]:
+        limit = max(1, min(int(limit or 200), 500))
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id::text, bank_transaction_id::text, reconciliation_id::text,
+                           adjustment_type, amount, expense_account_id::text, bank_account_id::text,
+                           status, journal_id::text, approved_by::text, approved_at::text,
+                           metadata, created_at::text
+                    FROM erp.reconciliation_adjustments
+                    WHERE org_id = %s::uuid AND (%s::text IS NULL OR status = %s::text)
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    (org_id, status, status, limit),
+                )
+                return [dict(r) for r in cur.fetchall()]
+
     def mark_posted(self, org_id: str, *, adjustment_id: str, journal_id: str, approved_by: str) -> dict:
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)

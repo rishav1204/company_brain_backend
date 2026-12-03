@@ -32,6 +32,10 @@ def _accept_synthetic_jwt_sessions(request: pytest.FixtureRequest):
             "app.modules.core.iam.repositories.session_repository.SessionRepository.touch_last_active",
             return_value=None,
         ),
+        patch(
+            "app.modules.core.iam.repositories.session_repository.SessionRepository.validate_and_touch",
+            return_value=True,
+        ),
     ):
         # When claim is missing, skip session gate for non-strict tests only
         # (decode still requires session_id when iam_use_db_auth — so also relax claim).

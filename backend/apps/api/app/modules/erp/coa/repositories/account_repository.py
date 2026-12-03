@@ -70,7 +70,14 @@ class AccountRepository:
                 row = cur.fetchone()
                 return dict(row) if row else None
 
-    def list(self, org_id: str, *, company_id: str | None = None, limit: int = 200) -> list[dict]:
+    def list(
+        self,
+        org_id: str,
+        *,
+        company_id: str | None = None,
+        limit: int = 200,
+        all_companies: bool = False,
+    ) -> list[dict]:
         limit = max(1, min(int(limit or 200), 2000))
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
@@ -99,11 +106,11 @@ class AccountRepository:
                                is_postable, is_active, currency_code,
                                created_at::text, updated_at::text
                         FROM erp.chart_of_accounts
-                        WHERE org_id = %s::uuid AND company_id IS NULL
+                        WHERE org_id = %s::uuid AND (%s OR company_id IS NULL)
                         ORDER BY account_code ASC
                         LIMIT %s
                         """,
-                        (org_id, limit),
+                        (org_id, all_companies, limit),
                     )
                 return [dict(r) for r in (cur.fetchall() or [])]
 

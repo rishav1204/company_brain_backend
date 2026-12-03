@@ -9,7 +9,7 @@ from app.modules.core.iam.services.auth_service import AuthError, iam_db_enabled
 
 class OidcService(IamOidcService):
     def _prod_jwks_mode(self) -> bool:
-        return settings.app_env.lower() == "prod" and settings.jwt_require_jwks_in_prod
+        return not settings.uses_self_issued_session_tokens()
 
     def issue_api_session(self, claims: dict, **kwargs) -> dict:
         """Mint an API session from IdP claims.

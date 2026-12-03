@@ -30,7 +30,12 @@ class ProductionNsdlTdsConnector(_HttpTdsMixin):
     def submit_return(self, *, idempotency_key: str, payload: dict) -> CanonicalTdsReturn:
         cfg = load_tds_connector_config()
         if not cfg.nsdl_configured:
-            return StubTdsConnector().submit_return(idempotency_key=idempotency_key, payload=payload)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubTdsConnector().submit_return(idempotency_key=idempotency_key, payload=payload),
+                operation="nsdl.submit_return",
+            )
         try:
             url = f"{cfg.nsdl_base_url.rstrip('/')}/tds/returns/file"
             result = self._post_json(
@@ -47,15 +52,20 @@ class ProductionNsdlTdsConnector(_HttpTdsMixin):
                 raw=result,
             )
         except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
-            from app.modules.platform.integrations.connectors.connector_errors import fail_closed_in_prod
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
 
-            fail_closed_in_prod(exc, operation="nsdl.submit_return")
-            return StubTdsConnector().submit_return(idempotency_key=idempotency_key, payload=payload)
+            return stub_or_fail(
+                lambda: StubTdsConnector().submit_return(idempotency_key=idempotency_key, payload=payload),
+                operation="nsdl.submit_return",
+                exc=exc,
+            )
 
     def generate_fvu(self, *, payload: dict) -> dict:
         cfg = load_tds_connector_config()
         if not cfg.nsdl_configured:
-            return StubTdsConnector().generate_fvu(payload=payload)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(lambda: StubTdsConnector().generate_fvu(payload=payload), operation="nsdl.generate_fvu")
         try:
             url = f"{cfg.nsdl_base_url.rstrip('/')}/tds/fvu/generate"
             result = self._post_json(
@@ -69,13 +79,24 @@ class ProductionNsdlTdsConnector(_HttpTdsMixin):
                 "status": str(result.get("status") or "generated"),
                 "provider": self.provider_name,
             }
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
-            return StubTdsConnector().generate_fvu(payload=payload)
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubTdsConnector().generate_fvu(payload=payload),
+                operation="nsdl.generate_fvu",
+                exc=exc,
+            )
 
     def validate_challan(self, *, challan_no: str, bsr_code: str | None, amount: float) -> dict:
         cfg = load_tds_connector_config()
         if not cfg.nsdl_configured:
-            return StubTdsConnector().validate_challan(challan_no=challan_no, bsr_code=bsr_code, amount=amount)
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubTdsConnector().validate_challan(challan_no=challan_no, bsr_code=bsr_code, amount=amount),
+                operation="nsdl.validate_challan",
+            )
         try:
             url = f"{cfg.nsdl_base_url.rstrip('/')}/tds/challan/validate"
             return self._post_json(
@@ -83,8 +104,14 @@ class ProductionNsdlTdsConnector(_HttpTdsMixin):
                 {"challan_no": challan_no, "bsr_code": bsr_code, "amount": amount, "tan": cfg.nsdl_tan},
                 headers={"X-NSDL-User": cfg.nsdl_user, "X-NSDL-Password": cfg.nsdl_password},
             )
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
-            return StubTdsConnector().validate_challan(challan_no=challan_no, bsr_code=bsr_code, amount=amount)
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+            from app.modules.platform.integrations.connectors.connector_errors import stub_or_fail
+
+            return stub_or_fail(
+                lambda: StubTdsConnector().validate_challan(challan_no=challan_no, bsr_code=bsr_code, amount=amount),
+                operation="nsdl.validate_challan",
+                exc=exc,
+            )
 
 
 connector_registry.register(ProductionNsdlTdsConnector())

@@ -19,11 +19,17 @@ class RequestContext:
     auth_method: str = "jwt"
     api_key_id: str | None = None
     api_key_scopes: list[str] | None = None
+    company_id: str | None = None
 
     @property
     def user(self) -> "RequestContext":
         # Backwards-compat: some guards/routes expect `context.user`.
         return self
+
+    def get(self, key: str, default=None):
+        """Dict-style access for guards written against the old `user: dict` shape."""
+        value = getattr(self, key, None)
+        return default if value is None else value
 
 
 _context: ContextVar[RequestContext | None] = ContextVar("request_context", default=None)
@@ -70,3 +76,7 @@ def get_request_context() -> RequestContext:
     if current is None:
         raise RuntimeError("Request context has not been initialized")
     return current
+
+
+def try_get_request_context() -> RequestContext | None:
+    return _context.get()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import build_request_context
 from app.modules.erp.coa.schemas.account_schema import AccountCreateRequest, AccountUpdateRequest
@@ -12,17 +12,20 @@ router = APIRouter()
 
 @router.post("/accounts")
 def create_account(request: AccountCreateRequest, context=Depends(require_finance_admin)) -> dict:
-    item = account_service.create(
-        context.org_id,
-        account_code=request.account_code,
-        account_name=request.account_name,
-        account_type=request.account_type,
-        group_id=request.group_id,
-        parent_account_id=request.parent_account_id,
-        is_postable=request.is_postable,
-        currency_code=request.currency_code,
-        company_id=request.company_id,
-    )
+    try:
+        item = account_service.create(
+            context.org_id,
+            account_code=request.account_code,
+            account_name=request.account_name,
+            account_type=request.account_type,
+            group_id=request.group_id,
+            parent_account_id=request.parent_account_id,
+            is_postable=request.is_postable,
+            currency_code=request.currency_code,
+            company_id=request.company_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"request_id": context.request_id, "item": item}
 
 

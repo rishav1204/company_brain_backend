@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
@@ -17,6 +18,7 @@ from app.modules.core.iam.schemas.auth_schema import (
 from app.modules.core.iam.services.auth_cookies import clear_access_token_cookie, set_access_token_cookie
 from app.modules.core.iam.services.auth_service import (
     AuthError,
+    AuthRetryableError,
     complete_mfa_login,
     iam_db_enabled,
     login,
@@ -134,13 +136,18 @@ def auth_sse_token(context=Depends(build_request_context)) -> dict:
 def auth_refresh(request_body: RefreshRequest, request: Request, response: Response) -> RefreshResponse:
     if not iam_db_enabled():
         raise HTTPException(status_code=503, detail="IAM database authentication is not enabled")
-    rate_key = f"refresh:{_client_ip(request) or 'unknown'}"
+    token_tag = hashlib.sha256((request_body.refresh_token or "").encode("utf-8")).hexdigest()[:16]
+    rate_key = f"refresh:{_client_ip(request) or 'unknown'}:{token_tag}"
     try:
         result = refresh(
             refresh_token=request_body.refresh_token,
             mfa_code=request_body.mfa_code,
             rate_limit_key=rate_key,
         )
+    except AuthRetryableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}
+        ) from exc
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except IamSchemaError as exc:

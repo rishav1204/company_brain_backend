@@ -1,5 +1,6 @@
+import threading
 from dataclasses import dataclass
-from time import time
+from time import monotonic, time
 
 import jwt
 from jwt import InvalidTokenError
@@ -21,6 +22,23 @@ class JwtPrincipal:
     session_id: str | None = None
 
 
+_SESSION_TOUCH_INTERVAL_SECONDS = 60.0
+_last_session_touch: dict[str, float] = {}
+_session_touch_lock = threading.Lock()
+
+
+def _session_touch_due(session_id: str) -> bool:
+    now = monotonic()
+    with _session_touch_lock:
+        last = _last_session_touch.get(session_id)
+        if last is not None and now - last < _SESSION_TOUCH_INTERVAL_SECONDS:
+            return False
+        if len(_last_session_touch) > 50_000:
+            _last_session_touch.clear()
+        _last_session_touch[session_id] = now
+        return True
+
+
 def _revocation_key(jti: str) -> str:
     return f"{settings.oidc_store_prefix}:revoke:{jti}"
 
@@ -40,21 +58,22 @@ def _is_token_revoked(jti: str) -> bool:
 
 
 def decode_bearer_token(token: str) -> JwtPrincipal:
-    if settings.app_env.lower() == "prod" and settings.jwt_require_jwks_in_prod and not settings.jwt_jwks_url:
-        raise InvalidTokenError("JWT_JWKS_URL must be configured in production")
+    # One path. Self-issued HS256 (password login and IAM session tokens) verifies
+    # with JWT_SECRET. JWKS is used only when an external IdP is the session issuer.
+    external_jwks = not settings.uses_self_issued_session_tokens()
     decode_kwargs = {
         "algorithms": [settings.jwt_algorithm],
         "audience": settings.jwt_audience,
         "issuer": settings.jwt_issuer,
         "options": {"require": ["exp"] if settings.jwt_require_exp else []},
     }
-    if settings.jwt_jwks_url:
+    if external_jwks:
+        if not settings.jwt_jwks_url.strip():
+            raise InvalidTokenError("JWT_JWKS_URL must be configured in production")
         jwks_client = PyJWKClient(settings.jwt_jwks_url, cache_keys=True, lifespan=300)
         signing_key = jwks_client.get_signing_key_from_jwt(token).key
         payload = jwt.decode(token, signing_key, **decode_kwargs)
     else:
-        if settings.app_env.lower() == "prod" and settings.jwt_require_jwks_in_prod:
-            raise InvalidTokenError("Symmetric JWT verification is disabled in production")
         payload = jwt.decode(token, settings.jwt_secret, **decode_kwargs)
 
     exp = payload.get("exp")
@@ -88,9 +107,13 @@ def decode_bearer_token(token: str) -> JwtPrincipal:
             from app.modules.core.iam.repositories.session_repository import SessionRepository
 
             repo = SessionRepository()
-            if not repo.is_session_active(str(org_id), session_id_str):
+            if _session_touch_due(session_id_str):
+                active = repo.validate_and_touch(str(org_id), session_id_str, touch=True)
+            else:
+                active = repo.is_session_active(str(org_id), session_id_str)
+            if not active:
+                _last_session_touch.pop(session_id_str, None)
                 raise InvalidTokenError("Session revoked or expired")
-            repo.touch_last_active(str(org_id), session_id_str)
         elif settings.app_env.lower() == "prod":
             # Production requires session binding; non-prod allows synthetic test JWTs.
             raise InvalidTokenError("session_id claim required")

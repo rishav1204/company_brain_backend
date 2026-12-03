@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from app.modules.erp.compliance.schemas.compliance_schema import (
     CompleteRequest,
@@ -18,8 +21,41 @@ from app.modules.erp.compliance.services.compliance_rule_service import complian
 from app.modules.erp.compliance.services.obligation_service import obligation_service
 from app.modules.erp.compliance.services.penalty_service import penalty_service
 from app.modules.erp.ports.intelligence_registry import intelligence_registry
+from app.modules.erp.tax.services.notice_management_service import notice_management_service
 
 router = APIRouter()
+
+
+class NoticeCreate(BaseModel):
+    notice_type: str = "general"
+    received_date: str | None = None
+    reference: str | None = None
+    summary: str | None = None
+    document_id: str | None = None
+    metadata: dict = Field(default_factory=dict)
+
+
+@router.get("/notices")
+def list_notices(context=Depends(require_compliance_read)) -> dict:
+    items = notice_management_service.list_notices(context.org_id)
+    return {"request_id": context.request_id, "items": items}
+
+
+@router.post("/notices")
+def create_notice(request: NoticeCreate, context=Depends(require_compliance_admin)) -> dict:
+    metadata = {**request.metadata}
+    if request.reference:
+        metadata["reference"] = request.reference
+    if request.summary:
+        metadata["summary"] = request.summary
+    item = notice_management_service.create_notice(
+        context.org_id,
+        notice_type=request.notice_type,
+        received_date=request.received_date or date.today().isoformat(),
+        document_id=request.document_id,
+        metadata=metadata,
+    )
+    return {"request_id": context.request_id, "item": item}
 
 
 @router.get("/calendar")

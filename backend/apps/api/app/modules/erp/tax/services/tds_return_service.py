@@ -89,7 +89,12 @@ class TdsReturnService:
             payload["summary"]["total_tds"] = payload["summary"].pop("total_tax")
 
         row = tds_return_repository.create(org_id, return_period=return_period, form_type=form, payload=payload)
-        emit_compliance_alert(org_id, alert_type="tds.return.generated", summary=f"TDS {form} generated for {return_period}")
+        emit_compliance_alert(
+            org_id,
+            alert_type="tds.return.generated",
+            summary=f"TDS {form} generated for {return_period}",
+            entity_id=str((row or {}).get("id") or ""),
+        )
         return row
 
     def list_returns(self, org_id: str) -> list[dict]:

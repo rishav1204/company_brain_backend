@@ -38,7 +38,7 @@ class ApiKeyRepository:
                     (key_id, org_id, name, key_hash, Json(scopes or [])),
                 )
                 row = cur.fetchone()
-                return dict(zip([d[0] for d in cur.description], row)) if row else {"id": key_id}
+                return dict(row) if row else {"id": key_id}
 
     def update_gateway_fields(
         self,
@@ -101,8 +101,7 @@ class ApiKeyRepository:
                         """,
                         (org_id, limit),
                     )
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, r)) for r in (cur.fetchall() or [])]
+                return [dict(r) for r in (cur.fetchall() or [])]
 
     def get_by_id(self, org_id: str, api_key_id: str) -> dict | None:
         with get_db_conn() as conn:
@@ -118,10 +117,7 @@ class ApiKeyRepository:
                     (org_id, api_key_id),
                 )
                 row = cur.fetchone()
-                if not row:
-                    return None
-                cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return dict(row) if row else None
 
     def revoke(self, org_id: str, *, api_key_id: str) -> dict:
         with get_db_conn() as conn:
@@ -162,10 +158,7 @@ class ApiKeyRepository:
                         (key_hash,),
                     )
                 row = cur.fetchone()
-                if not row:
-                    return None
-                cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return dict(row) if row else None
 
     def mark_used(self, *, api_key_id: str) -> None:
         with get_db_conn() as conn:

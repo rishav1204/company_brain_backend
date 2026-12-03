@@ -79,6 +79,87 @@ def register_exception_handlers(app: FastAPI) -> None:
             },
         )
 
+    from psycopg import errors as pg_errors
+
+    def _db_error_response(request: Request, exc: Exception, status_code: int, detail: str) -> JSONResponse:
+        diag = getattr(exc, "diag", None)
+        logger.warning(
+            "DB constraint error on %s %s: %s (%s)",
+            request.method,
+            request.url.path,
+            exc.__class__.__name__,
+            getattr(diag, "constraint_name", None),
+        )
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "detail": detail,
+                "error_type": exc.__class__.__name__,
+                "constraint": getattr(diag, "constraint_name", None),
+                "db_detail": getattr(diag, "message_detail", None),
+                "path": request.url.path,
+                "request_id": _request_id(request),
+            },
+        )
+
+    @app.exception_handler(pg_errors.UniqueViolation)
+    async def unique_violation_handler(request: Request, exc: Exception) -> JSONResponse:
+        return _db_error_response(request, exc, 409, "A record with the same unique value already exists")
+
+    @app.exception_handler(pg_errors.ForeignKeyViolation)
+    async def fk_violation_handler(request: Request, exc: Exception) -> JSONResponse:
+        detail_text = str(getattr(getattr(exc, "diag", None), "message_detail", "") or "")
+        if "is not present in table" in detail_text:
+            return _db_error_response(request, exc, 422, "A referenced record does not exist")
+        return _db_error_response(request, exc, 409, "Record is still referenced by other records")
+
+    @app.exception_handler(pg_errors.CheckViolation)
+    async def check_violation_handler(request: Request, exc: Exception) -> JSONResponse:
+        return _db_error_response(request, exc, 422, "A field has a value that is not allowed")
+
+    @app.exception_handler(pg_errors.NotNullViolation)
+    async def not_null_violation_handler(request: Request, exc: Exception) -> JSONResponse:
+        column = getattr(getattr(exc, "diag", None), "column_name", None)
+        return _db_error_response(request, exc, 422, f"Missing required value{f': {column}' if column else ''}")
+
+    @app.exception_handler(pg_errors.InvalidTextRepresentation)
+    async def invalid_text_handler(request: Request, exc: Exception) -> JSONResponse:
+        if request.method in {"GET", "HEAD"}:
+            if request.path_params:
+                return _db_error_response(request, exc, 404, "Not found (invalid identifier)")
+            logger.exception("Invalid value cast on %s %s", request.method, request.url.path)
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "detail": "Internal server error",
+                    "error_type": exc.__class__.__name__,
+                    "path": request.url.path,
+                    "request_id": _request_id(request),
+                },
+            )
+        return _db_error_response(request, exc, 422, "A field has an invalid format (for example, a malformed id)")
+
+    try:
+        from psycopg_pool import PoolTimeout
+    except ImportError:  # pragma: no cover
+        PoolTimeout = None
+
+    if PoolTimeout is not None:
+
+        @app.exception_handler(PoolTimeout)
+        async def pool_timeout_handler(request: Request, exc: Exception) -> JSONResponse:
+            logger.error("Database pool exhausted on %s %s", request.method, request.url.path)
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "Service is busy, please retry",
+                    "error_type": "PoolTimeout",
+                    "path": request.url.path,
+                    "request_id": _request_id(request),
+                },
+                headers={"Retry-After": "2"},
+            )
+
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)

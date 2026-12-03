@@ -158,7 +158,7 @@ class SessionRepository:
                         SELECT id FROM core.sessions
                         WHERE org_id = %s::uuid AND user_id = %s::uuid
                           AND revoked = FALSE AND expires_at > NOW()
-                        ORDER BY created_at ASC
+                        ORDER BY created_at DESC
                         OFFSET %s
                     )
                     """,
@@ -180,6 +180,33 @@ class SessionRepository:
                     """,
                     (session_id, org_id),
                 )
+                return cur.fetchone() is not None
+
+    def validate_and_touch(self, org_id: str, session_id: str, *, touch: bool) -> bool:
+        """Session liveness check and optional last_active_at bump on a single connection."""
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                if touch:
+                    cur.execute(
+                        """
+                        UPDATE core.sessions SET last_active_at = NOW()
+                        WHERE id = %s::uuid AND org_id = %s::uuid
+                          AND revoked = FALSE AND expires_at > NOW()
+                        RETURNING id
+                        """,
+                        (session_id, org_id),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT 1 FROM core.sessions
+                        WHERE id = %s::uuid AND org_id = %s::uuid
+                          AND revoked = FALSE AND expires_at > NOW()
+                        LIMIT 1
+                        """,
+                        (session_id, org_id),
+                    )
                 return cur.fetchone() is not None
 
     def list_active_sessions(self, org_id: str, user_id: str) -> list[dict[str, Any]]:

@@ -13,7 +13,15 @@ class ReceiptService:
         from app.modules.erp.accounts_receivable.services.collection_service import collection_service
         result = collection_service.complete_receipt(org_id, receipt_id=receipt_id, completed_by=completed_by, auto_post=auto_post)
         receipt = result.get("receipt") or result
-        bank_id = str(receipt.get("bank_account_id") or "")
+        meta = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
+        bank_id = str(meta.get("bank_account_id") or "")
+        if not bank_id and receipt.get("bank_account_id"):
+            from app.modules.erp.banking.repositories.bank_account_repository import bank_account_repository
+
+            by_ledger = bank_account_repository.get_by_ledger_account(
+                org_id, ledger_account_id=str(receipt["bank_account_id"])
+            )
+            bank_id = str((by_ledger or {}).get("id") or receipt["bank_account_id"])
         amount = float(receipt.get("amount") or 0)
         if bank_id and amount > 0:
             bank_tx = record_receipt_credit(org_id, bank_account_id=bank_id, amount=amount, reference=str(receipt.get("receipt_reference") or receipt_id), receipt_date=str(receipt.get("receipt_date") or "")[:10], idempotency_key=f"receipt:{receipt_id}", counterparty_ref=str(receipt.get("customer_id") or ""), source_id=receipt_id)

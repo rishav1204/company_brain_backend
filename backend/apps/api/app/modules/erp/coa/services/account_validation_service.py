@@ -25,6 +25,7 @@ class AccountValidationService:
         "tcs_payable",
         "tds_receivable",
         "tcs_receivable",
+        "other",
     }
 
     STATEMENT_TYPES = {"balance_sheet", "profit_loss", "cash_flow"}
@@ -56,7 +57,9 @@ class AccountValidationService:
 
     def validate_account(self, *, account_type: str, is_postable: bool, parent_account_id: str | None) -> None:
         if account_type not in self.ACCOUNT_TYPES:
-            raise ValueError("Invalid account_type")
+            raise ValueError(
+                f"Invalid account_type '{account_type}'. Allowed: {', '.join(sorted(self.ACCOUNT_TYPES))}"
+            )
         # Hierarchy rule: non-postable accounts should typically be parents.
         if not is_postable and parent_account_id:
             # allow nested non-postable, but it's unusual; keep allowed
