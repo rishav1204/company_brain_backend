@@ -37,14 +37,16 @@ class UserRepository:
         """
         with get_db_conn() as conn:
             with conn.cursor() as cur:
+                # core.lookup_users_for_login is SECURITY DEFINER so flora_app can
+                # resolve the account before app.current_org is set. A direct read
+                # of core.users is hidden by FORCE RLS and looks like a bad password.
                 if org_id:
                     cur.execute(
                         """
                         SELECT id::text AS id, org_id::text AS org_id, email, display_name, status,
                                password_hash, mfa_enabled, phone, last_login_at,
                                idp_subject, idp_provider
-                        FROM core.users
-                        WHERE lower(email) = lower(%s) AND org_id = %s::uuid
+                        FROM core.lookup_users_for_login(%s, %s::uuid, NULL)
                         LIMIT 1
                         """,
                         (email.strip(), org_id),
@@ -53,12 +55,10 @@ class UserRepository:
                 elif org_slug:
                     cur.execute(
                         """
-                        SELECT u.id::text AS id, u.org_id::text AS org_id, u.email, u.display_name, u.status,
-                               u.password_hash, u.mfa_enabled, u.phone, u.last_login_at,
-                               u.idp_subject, u.idp_provider
-                        FROM core.users u
-                        JOIN core.organizations o ON o.id = u.org_id
-                        WHERE lower(u.email) = lower(%s) AND lower(o.slug) = lower(%s)
+                        SELECT id::text AS id, org_id::text AS org_id, email, display_name, status,
+                               password_hash, mfa_enabled, phone, last_login_at,
+                               idp_subject, idp_provider
+                        FROM core.lookup_users_for_login(%s, NULL, %s)
                         LIMIT 1
                         """,
                         (email.strip(), org_slug.strip()),
@@ -72,10 +72,7 @@ class UserRepository:
                         SELECT id::text AS id, org_id::text AS org_id, email, display_name, status,
                                password_hash, mfa_enabled, phone, last_login_at,
                                idp_subject, idp_provider
-                        FROM core.users
-                        WHERE lower(email) = lower(%s)
-                        ORDER BY created_at ASC
-                        LIMIT 2
+                        FROM core.lookup_users_for_login(%s, NULL, NULL)
                         """,
                         (email.strip(),),
                     )
@@ -89,6 +86,7 @@ class UserRepository:
                     return None
                 org_id = user["org_id"]
                 user_id = user["id"]
+                set_rls_org(conn, org_id)
                 cur.execute(
                     """
                     SELECT r.id::text AS role_id, r.name AS role_name, r.policy_context,

@@ -30,7 +30,7 @@ def test_get_login_bundle_single_connection(mock_get_db) -> None:
     assert bundle["user"]["id"] == "user-1"
     assert bundle["roles"] == ["tenant_admin"]
     assert bundle["permissions"] == ["system.admin"]
-    assert cursor.execute.call_count == 3
+    assert cursor.execute.call_count == 4
     mock_get_db.assert_called_once()
 
 
