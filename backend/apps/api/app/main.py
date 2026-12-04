@@ -144,6 +144,7 @@ cors_origins = [o.strip() for o in (settings.cors_allow_origins or "").split(","
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins or ["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=settings.cors_allow_credentials,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Org-Id", "X-Request-Id", "X-Idempotency-Key"],
