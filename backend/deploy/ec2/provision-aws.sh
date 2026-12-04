@@ -4,8 +4,8 @@
 set -euo pipefail
 
 AWS_REGION="${AWS_REGION:-ap-south-1}"
-DOCS_BUCKET="${DOCS_BUCKET:-company-brain-docs-prod}"
-TEXTRACT_BUCKET="${TEXTRACT_BUCKET:-company-brain-textract-prod}"
+DOCS_BUCKET="${DOCS_BUCKET:-company-brain-docs-366419800144}"
+TEXTRACT_BUCKET="${TEXTRACT_BUCKET:-company-brain-textract-366419800144}"
 SECRET_NAME="${SECRET_NAME:-company-brain/prod/app}"
 IAM_ROLE_NAME="${IAM_ROLE_NAME:-company-brain-ec2-role}"
 INSTANCE_PROFILE_NAME="${INSTANCE_PROFILE_NAME:-company-brain-ec2-profile}"

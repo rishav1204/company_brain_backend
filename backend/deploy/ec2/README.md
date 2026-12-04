@@ -37,8 +37,8 @@ Do **not** store `AWS_ACCESS_KEY_ID` when using an instance profile.
 
 | Bucket | Env var |
 |--------|---------|
-| `company-brain-docs-prod` | `DOCUMENTS_S3_BUCKET` |
-| `company-brain-textract-prod` | `TEXTRACT_S3_BUCKET` |
+| `company-brain-docs-366419800144` | `DOCUMENTS_S3_BUCKET` |
+| `company-brain-textract-366419800144` | `TEXTRACT_S3_BUCKET` |
 
 Textract staging keys: `textract-staging/{source_bucket}/{source_key}` (lifecycle: expire after 7 days).
 
@@ -48,8 +48,8 @@ Textract staging keys: `textract-staging/{source_bucket}/{source_key}` (lifecycl
 APP_ENV=prod
 STORAGE_PROVIDER=s3
 AWS_REGION=ap-south-1
-DOCUMENTS_S3_BUCKET=company-brain-docs-prod
-TEXTRACT_S3_BUCKET=company-brain-textract-prod
+DOCUMENTS_S3_BUCKET=company-brain-docs-366419800144
+TEXTRACT_S3_BUCKET=company-brain-textract-366419800144
 OCR_PROVIDER=aws_textract
 POSTGRES_REQUIRE_TLS=true
 ENABLE_DEV_AUTH_ROUTES=false

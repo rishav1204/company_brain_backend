@@ -5,7 +5,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/company-brain}"
 SECRET_ID="${SECRET_ID:-company-brain/prod/app}"
 COMPOSE_FILE="${APP_DIR}/backend/deploy/ec2/docker-compose.prod.yml"
-AWS_REGION="${AWS_REGION:-ap-south-1}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
 
 echo "==> Installing Docker (Amazon Linux 2023 / yum)"
 if ! command -v docker &>/dev/null; then
@@ -44,8 +44,8 @@ chmod 600 "${APP_DIR}/.env"
 
 echo "==> Building and starting containers"
 cd "${APP_DIR}/backend/deploy/ec2"
-export DOCUMENTS_S3_BUCKET="${DOCUMENTS_S3_BUCKET:-company-brain-docs-prod}"
-export TEXTRACT_S3_BUCKET="${TEXTRACT_S3_BUCKET:-company-brain-textract-prod}"
+export DOCUMENTS_S3_BUCKET="${DOCUMENTS_S3_BUCKET:-company-brain-docs-366419800144}"
+export TEXTRACT_S3_BUCKET="${TEXTRACT_S3_BUCKET:-company-brain-textract-366419800144}"
 docker compose -f docker-compose.prod.yml up -d --build
 
 echo "==> Done. API health: curl http://localhost:8000/health"

@@ -5,7 +5,7 @@
       "Sid": "SecretsManagerRead",
       "Effect": "Allow",
       "Action": ["secretsmanager:GetSecretValue"],
-      "Resource": "arn:aws:secretsmanager:ap-south-1:*:secret:company-brain/prod/*"
+      "Resource": "arn:aws:secretsmanager:ap-southeast-2:*:secret:company-brain/prod/*"
     },
     {
       "Sid": "DocumentsBucket",
@@ -17,8 +17,8 @@
         "s3:ListBucket"
       ],
       "Resource": [
-        "arn:aws:s3:::company-brain-docs-prod",
-        "arn:aws:s3:::company-brain-docs-prod/*"
+        "arn:aws:s3:::company-brain-docs-366419800144",
+        "arn:aws:s3:::company-brain-docs-366419800144/*"
       ]
     },
     {
@@ -31,8 +31,8 @@
         "s3:ListBucket"
       ],
       "Resource": [
-        "arn:aws:s3:::company-brain-textract-prod",
-        "arn:aws:s3:::company-brain-textract-prod/*"
+        "arn:aws:s3:::company-brain-textract-366419800144",
+        "arn:aws:s3:::company-brain-textract-366419800144/*"
       ]
     },
     {
