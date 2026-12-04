@@ -13,7 +13,7 @@ if ! command -v docker &>/dev/null; then
   sudo yum install -y docker jq
   sudo systemctl enable docker
   sudo systemctl start docker
-  sudo usermod -aG docker "${USER}" || true
+  sudo usermod -aG docker "${USER:-$(id -un)}" || true
 fi
 
 if ! docker compose version &>/dev/null; then
@@ -25,7 +25,7 @@ fi
 
 echo "==> Preparing ${APP_DIR}"
 sudo mkdir -p "${APP_DIR}"
-sudo chown -R "${USER}:${USER}" "${APP_DIR}" || true
+sudo chown -R "${USER:-$(id -un)}:${USER:-$(id -un)}" "${APP_DIR}" || true
 
 if [[ ! -f "${COMPOSE_FILE}" ]]; then
   echo "ERROR: ${COMPOSE_FILE} not found. Clone the repo to ${APP_DIR} first."
@@ -46,6 +46,6 @@ echo "==> Building and starting containers"
 cd "${APP_DIR}/backend/deploy/ec2"
 export DOCUMENTS_S3_BUCKET="${DOCUMENTS_S3_BUCKET:-company-brain-docs-366419800144}"
 export TEXTRACT_S3_BUCKET="${TEXTRACT_S3_BUCKET:-company-brain-textract-366419800144}"
-docker compose -f docker-compose.prod.yml up -d --build
+sudo docker compose -f docker-compose.prod.yml up -d --build
 
 echo "==> Done. API health: curl http://localhost:8000/health"
