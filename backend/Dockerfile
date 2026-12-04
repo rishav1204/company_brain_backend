@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r /a
 
 COPY apps/api /app
 COPY cmd /app/cmd
+COPY config /app/config
+COPY migrations /app/migrations
 
 ENV PYTHONPATH=/app
 

@@ -8,8 +8,13 @@ from app.services.db import get_db_conn
 
 
 def _migrations_dir() -> Path:
-    # apps/api/app/services -> repo backend/migrations
-    return Path(__file__).resolve().parents[4] / "migrations"
+    """Find backend/migrations in a checkout, or /app/migrations in the API image."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        candidate = parent / "migrations"
+        if candidate.is_dir() and any(candidate.glob("*.sql")):
+            return candidate
+    return here.parent / "migrations"
 
 
 def _checksum(content: str) -> str:

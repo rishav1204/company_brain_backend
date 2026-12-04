@@ -12,8 +12,13 @@ _ENV_VAR_PATTERN = re.compile(r"^\$\{([A-Z0-9_]+)\}$")
 
 
 def _backend_config_dir() -> Path:
-    # backend/apps/api/app/core -> parents[4] == backend
-    return Path(__file__).resolve().parents[4] / "config"
+    """Find backend/config in a checkout, or /app/config in the API image."""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        candidate = parent / "config"
+        if (candidate / "prod.yaml").is_file() or (candidate / "dev.yaml").is_file():
+            return candidate
+    return here.parent
 
 
 def _resolve_yaml_value(value: Any) -> Any:
