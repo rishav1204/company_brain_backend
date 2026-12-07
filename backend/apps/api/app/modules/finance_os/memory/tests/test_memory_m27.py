@@ -284,13 +284,21 @@ def test_ingestion_pipeline_event_map() -> None:
     assert "decision.recorded" in EXTRACTOR_MAP
 
 
-def test_embedding_fallback_deterministic() -> None:
-    from app.modules.finance_os.memory.engine.embedding_engine import _hash_fallback_embedding
+def test_embedding_unavailable_is_not_a_fake_vector() -> None:
+    from unittest.mock import patch
 
-    a = _hash_fallback_embedding("test")
-    b = _hash_fallback_embedding("test")
-    assert a == b
-    assert len(a) == 1536
+    from app.modules.finance_os.memory.engine.embedding_engine import EmbeddingUnavailable, embed_text
+
+    with patch(
+        "app.modules.finance_os.memory.engine.embedding_engine.llm_provider.generate_embedding",
+        side_effect=RuntimeError("no openai credits"),
+    ):
+        try:
+            embed_text("11111111-1111-4111-8111-111111111111", "vendor bill")
+        except EmbeddingUnavailable as exc:
+            assert "no openai credits" in str(exc)
+        else:
+            raise AssertionError("embed_text stored a substitute vector")
 
 
 def test_memory_guard_read_permissions() -> None:

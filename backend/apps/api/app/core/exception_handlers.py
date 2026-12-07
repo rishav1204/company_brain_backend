@@ -67,6 +67,38 @@ def register_exception_handlers(app: FastAPI) -> None:
             },
         )
 
+    from app.modules.platform.billing.exceptions import BillingDenied
+    from app.services.ai_gateway.gateway import AIBudgetExceededError
+
+    @app.exception_handler(BillingDenied)
+    async def billing_denied_handler(request: Request, exc: BillingDenied) -> JSONResponse:
+        logger.warning("Billing denied on %s %s: %s", request.method, request.url.path, exc.message)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": exc.message,
+                "code": exc.code,
+                "balance": getattr(exc, "balance", None),
+                "required": getattr(exc, "required", None),
+                "upgrade_required": exc.upgrade_required,
+                "path": request.url.path,
+                "request_id": _request_id(request),
+            },
+        )
+
+    @app.exception_handler(AIBudgetExceededError)
+    async def ai_budget_handler(request: Request, exc: AIBudgetExceededError) -> JSONResponse:
+        logger.warning("AI budget exceeded on %s %s: %s", request.method, request.url.path, exc)
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": str(exc),
+                "code": "ai_budget_exceeded",
+                "path": request.url.path,
+                "request_id": _request_id(request),
+            },
+        )
+
     @app.exception_handler(PermissionError)
     async def permission_error_handler(request: Request, exc: PermissionError) -> JSONResponse:
         logger.warning("Permission denied on %s %s: %s", request.method, request.url.path, exc)

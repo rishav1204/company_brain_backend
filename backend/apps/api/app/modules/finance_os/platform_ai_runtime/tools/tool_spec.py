@@ -237,7 +237,13 @@ def build_handler(spec: ToolSpec) -> ToolHandler:
     def handler(org_id: str, params: dict, attrs, roles, human_approved: bool) -> dict:
         if is_forbidden_action(spec.tool, spec.method):
             return {"status": "error", "detail": "forbidden_action", "target": spec.tool}
-        if spec.requires_approval and not human_approved:
+        if isinstance(attrs, dict) and attrs.get("native_loop"):
+            from app.modules.finance_os.platform_ai_runtime.loop.execution_gate import gate_tool
+
+            gated = gate_tool(spec, org_id, params, attrs, roles, human_approved)
+            if gated is not None:
+                return gated
+        if spec.requires_approval and not human_approved and not (isinstance(attrs, dict) and attrs.get("card_confirmed")):
             return {
                 "status": "pending_approval",
                 "detail": "approval_required",
@@ -294,6 +300,10 @@ def build_handler(spec: ToolSpec) -> ToolHandler:
                         kwargs["branch_id"] = str(allowed[0])
 
             actor_id = str((attrs or {}).get("user_id") or "platform-runtime")
+            if isinstance(attrs, dict) and attrs.get("card_confirmed"):
+                from app.modules.finance_os.platform_ai_runtime.loop.verify import stamp_ai_origin
+
+                kwargs = stamp_ai_origin(spec.tool, spec.method, kwargs, attrs)
 
             # Wave 1: ERP mutations always through command bridge
             if not spec.read_only and _is_erp_target(spec.module):

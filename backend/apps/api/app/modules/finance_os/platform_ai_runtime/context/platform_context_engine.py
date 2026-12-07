@@ -53,7 +53,7 @@ class PlatformContextEngine:
         wm = working_memory.load(org_id, goal_id) if settings.m38_working_memory else ConversationState()
         conv = wm
 
-        intent = intent_engine.classify(safe_message)
+        intent = intent_engine.classify(safe_message, org_id=org_id)
         resolution = entity_resolver.resolve_v2(
             safe_message, world_state=ws, working_memory=conv, org_id=org_id
         )

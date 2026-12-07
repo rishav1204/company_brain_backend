@@ -230,6 +230,16 @@ class AIFirewall:
             **{k: v for k, v in payload.items() if k not in {"details"}},
             blocked=not decision.allowed,
         )
+        if not decision.allowed:
+            log_event(
+                "m38.security.firewall_block",
+                org_id=org_id or "",
+                user_id=user_id or "",
+                goal_id=goal_id or "",
+                stage=decision.stage,
+                detections=list(decision.detections),
+                severity=decision.severity.value,
+            )
         if audit_repo and org_id:
             try:
                 audit_repo.create_log(

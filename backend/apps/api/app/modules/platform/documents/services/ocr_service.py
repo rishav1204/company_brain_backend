@@ -27,7 +27,7 @@ class OCRService:
         if ocr_text.strip():
             try:
                 # Whole-document embedding (back-compat)
-                embedding = make_embedding(ocr_text[:8000])
+                embedding = make_embedding(ocr_text[:8000], org_id=org_id)
                 extraction_repository.add_embedding(
                     org_id,
                     document_id=document_id,
@@ -50,7 +50,7 @@ class OCRService:
                         text = str((p or {}).get("text") or "").strip()
                         if not text:
                             continue
-                        emb = make_embedding(text[:8000])
+                        emb = make_embedding(text[:8000], org_id=org_id)
                         extraction_repository.add_chunk_embedding(
                             org_id,
                             document_id=document_id,
@@ -69,7 +69,7 @@ class OCRService:
                         chunk = " ".join(words[start : start + chunk_words]).strip()
                         if not chunk:
                             continue
-                        emb = make_embedding(chunk[:8000])
+                        emb = make_embedding(chunk[:8000], org_id=org_id)
                         extraction_repository.add_chunk_embedding(
                             org_id,
                             document_id=document_id,

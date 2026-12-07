@@ -1,25 +1,25 @@
 from __future__ import annotations
 
-from app.services import llm_provider
+from app.services.llm_provider import llm_provider
+from app.services.logger import log_event
+
+
+class EmbeddingUnavailable(RuntimeError):
+    """The embedding provider did not return a real vector. Do not store a substitute."""
 
 
 def embed_text(org_id: str, text: str) -> list[float]:
     cleaned = (text or "").strip()
     if not cleaned:
-        return [0.0] * 1536
+        raise EmbeddingUnavailable("empty text")
     try:
         return llm_provider.generate_embedding(org_id=org_id, text=cleaned[:8000])
-    except Exception:
-        return _hash_fallback_embedding(cleaned)
+    except Exception as exc:
+        log_event("embedding.unavailable", org_id=org_id, detail=str(exc)[:300])
+        try:
+            from app.modules.finance_os.memory.engine.embedding_queue import record_failure
 
-
-def _hash_fallback_embedding(text: str) -> list[float]:
-    """Deterministic pseudo-embedding for offline/tests when LLM unavailable."""
-    import hashlib
-
-    digest = hashlib.sha256(text.encode()).digest()
-    vec = []
-    for i in range(1536):
-        byte = digest[i % len(digest)]
-        vec.append((byte / 255.0) * 2 - 1)
-    return vec
+            record_failure(org_id, source="memory", source_id="query", detail=str(exc))
+        except Exception:
+            pass
+        raise EmbeddingUnavailable(str(exc)) from exc

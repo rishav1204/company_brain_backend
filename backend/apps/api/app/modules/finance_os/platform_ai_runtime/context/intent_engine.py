@@ -76,12 +76,12 @@ def _heuristic_classify(message: str) -> IntentResult:
     return IntentResult(intent="read", confidence=0.55, suggested_modules=modules)
 
 
-def _llm_classify(message: str) -> IntentResult | None:
+def _llm_classify(message: str, *, org_id: str) -> IntentResult | None:
     if not llm_provider.is_ready():
         return None
     try:
         raw = llm_provider.generate_json(
-            org_id="platform-context",
+            org_id=org_id,
             system_prompt=(
                 "Classify finance copilot intent. Output JSON only: "
                 "{intent: read|action|workflow|analysis|mixed, confidence: 0-1, "
@@ -109,11 +109,11 @@ def _llm_classify(message: str) -> IntentResult | None:
 
 
 class IntentEngine:
-    def classify(self, message: str, *, use_llm: bool = True) -> IntentResult:
+    def classify(self, message: str, *, use_llm: bool = True, org_id: str | None = None) -> IntentResult:
         result = _heuristic_classify(message)
         if result.confidence >= 0.75 or not use_llm or not settings.m38_context_engine_enabled:
             return result
-        llm_result = _llm_classify(message)
+        llm_result = _llm_classify(message, org_id=org_id or "unscoped")
         if llm_result and llm_result.confidence > result.confidence:
             return llm_result
         return result

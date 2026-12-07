@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.modules.finance_os.memory.engine.embedding_engine import embed_text
+from app.modules.finance_os.memory.engine.embedding_engine import EmbeddingUnavailable, embed_text
 from app.modules.finance_os.memory.engine.ranking_engine import keyword_match, rank_candidates
 from app.modules.finance_os.memory.repositories.entry_repository import entry_repository
 from app.modules.finance_os.memory.repositories.embedding_repository import embedding_repository
@@ -18,10 +18,16 @@ def search(
     include_legacy: bool = True,
 ) -> list[dict]:
     candidates: list[dict] = []
-    query_vec = embed_text(org_id, query)
+    query_vec: list[float] | None = None
+    try:
+        query_vec = embed_text(org_id, query)
+    except EmbeddingUnavailable:
+        query_vec = None
 
     try:
-        vector_hits = embedding_repository.search(
+        vector_hits = []
+        if query_vec is not None:
+            vector_hits = embedding_repository.search(
             org_id, query_embedding=query_vec, top_k=top_k * 2, memory_type=memory_type
         )
         for hit in vector_hits:

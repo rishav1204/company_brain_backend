@@ -201,6 +201,19 @@ class CopilotChatRequest(BaseModel):
     prep_only: bool | None = None
 
 
+class CopilotUsage(BaseModel):
+    task_class: str = "read"
+    credits_used: float = 0
+    balance_after: float | None = None
+
+
+class Citation(BaseModel):
+    entity_type: str
+    entity_id: str
+    label: str
+    path: str
+
+
 class CopilotChatResponse(BaseModel):
     goal_id: str
     goal_run_id: str
@@ -220,6 +233,18 @@ class CopilotChatResponse(BaseModel):
     recommendations: list[dict] = Field(default_factory=list)
     envelope: AutonomyEnvelope | None = None
     progress: GoalProgressSnapshot | None = None
+    usage: CopilotUsage | None = None
+    citations: list[Citation] = Field(default_factory=list)
+    action_card: dict | None = None
+    ask_user: dict | None = None
+
+
+class ConfirmActionRequest(BaseModel):
+    goal_id: str
+    plan_hash: str
+    payload: dict
+    tool: str
+    method: str
 
 
 class ApprovalQueueItem(BaseModel):

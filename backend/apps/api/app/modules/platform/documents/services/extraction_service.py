@@ -17,7 +17,7 @@ class ExtractionService:
     def extract(self, org_id: str, *, document_id: str, extraction_type: str, text: str) -> dict:
         extraction_type = extraction_type.strip().lower()
         if extraction_type in {"invoice_ocr", "invoice_extraction"}:
-            data = invoice_extractor.extract(text)
+            data = invoice_extractor.extract(text, org_id=org_id)
         elif extraction_type in {"receipt_ocr", "expense_receipt"}:
             data = receipt_extract(text)
         elif extraction_type in {"gst_extraction", "gst_filing"}:

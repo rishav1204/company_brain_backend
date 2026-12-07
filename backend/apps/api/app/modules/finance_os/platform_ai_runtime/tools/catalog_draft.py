@@ -87,11 +87,13 @@ DRAFT_SPECS: list[ToolSpec] = [
     _d("journals", "create_draft", "app.modules.erp.journals.services.journal_service", "journal_service", "create_draft",
        required=("journal_type", "posting_date"), actor_kwarg="created_by", compensation="journals.void_draft"),
     _d("journals", "void_draft", "app.modules.erp.journals.services.journal_service", "journal_service", "cancel", required=("journal_id",)),
+    _d("journals", "update_draft", "app.modules.erp.journals.services.journal_service", "journal_service", "update_draft", required=("journal_id",)),
     _d("journals", "submit_for_approval", "app.modules.erp.journals.services.approval_service", "approval_service", "submit_for_approval", required=("journal_id",), actor_kwarg="actor_id"),
     # Vouchers
     _d("vouchers", "create", "app.modules.erp.vouchers.services.voucher_service", "voucher_service", "create",
        required=("voucher_type", "voucher_date", "lines"), actor_kwarg="created_by", compensation="vouchers.cancel"),
     _d("vouchers", "cancel", "app.modules.erp.vouchers.services.voucher_service", "voucher_service", "cancel", required=("voucher_id",), actor_kwarg="actor_id"),
+    _d("vouchers", "update_draft", "app.modules.erp.vouchers.services.voucher_service", "voucher_service", "update_draft", required=("voucher_id",)),
     _d("vouchers", "submit_for_approval", "app.modules.erp.vouchers.services.voucher_service", "voucher_service", "submit_for_approval", required=("voucher_id",), actor_kwarg="submitted_by"),
     # Expenses
     _d("expenses", "create_claim", "app.modules.erp.expenses.services.claim_service", "claim_service", "create", actor_kwarg="created_by", compensation="expenses.cancel_claim"),

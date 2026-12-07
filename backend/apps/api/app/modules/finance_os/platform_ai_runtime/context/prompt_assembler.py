@@ -483,9 +483,15 @@ class PromptAssembler:
         elif outstanding is not None and ("outstanding" in q or "payable" in q):
             lines.append(f"AP outstanding count from current data: **{outstanding}**.")
         elif facts:
-            lines.append("Here is what I can confirm from platform data:")
-            for f in facts[:6]:
-                lines.append(f"- **{f['label']}**: {f['value']}")
+            lines.append(
+                "The language model did not write this reply. These are records already loaded, not a completed action."
+            )
+            approval_blob = str((ctx.summaries or {}).get("approvals") or "").strip()
+            if approval_blob and any(w in q for w in ("approval", "pending", "open")):
+                lines.append(approval_blob[:1200])
+            else:
+                for f in facts[:6]:
+                    lines.append(f"- **{f['label']}**: {f['value']}")
         else:
             lines.append(
                 "I could not find enough structured invoice data in context to answer confidently."

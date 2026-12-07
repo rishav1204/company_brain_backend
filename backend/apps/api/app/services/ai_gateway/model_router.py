@@ -50,6 +50,9 @@ _DEFAULT_PRICES: dict[str, dict[str, float]] = {
     "claude-haiku-4-5": {"input": 1.0, "output": 5.0},
     "claude-3-5-sonnet-latest": {"input": 3.0, "output": 15.0},
     "claude-sonnet-4-0": {"input": 3.0, "output": 15.0},
+    "claude-haiku-5-5": {"input": 1.0, "output": 5.0},
+    "claude-sonnet-5-5": {"input": 3.0, "output": 15.0},
+    "claude-opus-5-5": {"input": 15.0, "output": 75.0},
     "default": {"input": 2.0, "output": 8.0},
 }
 
@@ -82,7 +85,14 @@ class ModelRouter:
             )
             if strong and not strong.lower().startswith("claude"):
                 strong = ""
-            aliases["strong"] = strong or haiku
+            if getattr(settings, "m38_native_tool_loop", False):
+                aliases["cheap"] = cheap or "claude-haiku-5-5"
+                aliases["strong"] = strong or "claude-sonnet-5-5"
+                reasoning = (getattr(settings, "anthropic_model_reasoning", None) or "").strip()
+                if reasoning:
+                    aliases["reasoning"] = reasoning
+            else:
+                aliases["strong"] = strong or "claude-3-5-sonnet-latest"
             vis = (getattr(settings, "ai_model_vision", None) or "").strip()
             if vis and not vis.lower().startswith("claude"):
                 vis = ""

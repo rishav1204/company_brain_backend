@@ -30,7 +30,7 @@ from app.modules.finance_os.platform_ai_runtime.services.executor import executo
 from app.modules.finance_os.platform_ai_runtime.tools.registry import tool_registry
 from app.modules.finance_os.platform_ai_runtime.security.abuse_guard import AIBudgetExceeded, ai_abuse_guard
 from app.modules.finance_os.platform_ai_runtime.security.ai_firewall import AIFirewallError, ai_firewall
-from app.modules.platform.billing.billing_hooks import billing_ai_operation
+from app.modules.platform.billing.billing_hooks import billing_ai_operation, waive_ai_charge
 from app.services.logger import log_event
 from app.services.otel import otel_span
 from app.services.repositories import audit_repo
@@ -83,8 +83,17 @@ class RuntimeService:
         selected_alternative_index: int | None = None,
         prep_only: bool | None = None,
     ) -> CopilotChatResponse:
+        from app.modules.finance_os.platform_ai_runtime.loop.usage import (
+            apply_turn_charge,
+            attach_usage,
+            credit_balance_response,
+            is_credit_balance_question,
+        )
+
+        if is_credit_balance_question(message):
+            return attach_usage(credit_balance_response(org_id, goal_id=goal_id), org_id, credits_used=0)
         with billing_ai_operation(org_id, feature="agents", operation_code="m38_copilot_chat"):
-            return self._chat_inner(
+            response = self._chat_inner(
                 org_id,
                 message=message,
                 user_id=user_id,
@@ -96,6 +105,8 @@ class RuntimeService:
                 selected_alternative_index=selected_alternative_index,
                 prep_only=prep_only,
             )
+            credits = apply_turn_charge(response)
+            return attach_usage(response, org_id, credits_used=credits)
 
     def _chat_inner(
         self,
@@ -111,6 +122,7 @@ class RuntimeService:
         selected_alternative_index: int | None,
         prep_only: bool | None = None,
     ) -> CopilotChatResponse:
+        chat_started = time.perf_counter()
         # Wave 4 — resolve world state from UI publish + persisted goal session
         ws = build_world_state(
             org_id,
@@ -128,6 +140,14 @@ class RuntimeService:
             )
         except AIFirewallError as exc:
             decision = exc.decision
+            waive_ai_charge()
+            log_event(
+                "m38.runtime.timing",
+                org_id=org_id,
+                stage="firewall",
+                duration_ms=round((time.perf_counter() - chat_started) * 1000, 2),
+                status="blocked_by_firewall",
+            )
             return CopilotChatResponse(
                 goal_id=goal_id or "",
                 goal_run_id="",
@@ -145,6 +165,14 @@ class RuntimeService:
                 context_summary={"firewall": decision.to_dict()},
             )
         except AIBudgetExceeded as exc:
+            waive_ai_charge()
+            log_event(
+                "m38.runtime.timing",
+                org_id=org_id,
+                stage="rate_limit",
+                duration_ms=round((time.perf_counter() - chat_started) * 1000, 2),
+                status="rate_limited",
+            )
             return CopilotChatResponse(
                 goal_id=goal_id or "",
                 goal_run_id="",
@@ -154,6 +182,17 @@ class RuntimeService:
                 plan=PlanMetadata(reasoning=str(exc), confidence=0.0, risk_level="low"),
                 approval_required=False,
                 progress_percent=0.0,
+            )
+
+        if settings.m38_native_tool_loop:
+            return self._native_chat(
+                org_id,
+                message=message,
+                user_id=user_id,
+                roles=roles,
+                attrs=attrs,
+                world_state=ws,
+                goal_id=goal_id,
             )
 
         if goal_id and message.strip().lower() in {"continue", "/continue", "resume"} and not human_approved and selected_alternative_index is None:
@@ -358,6 +397,49 @@ class RuntimeService:
             platform_ctx=platform_ctx,
             prep_only=effective_prep,
         )
+    def _native_chat(
+        self,
+        org_id: str,
+        *,
+        message: str,
+        user_id: str,
+        roles: list[str] | None,
+        attrs: dict | None,
+        world_state: WorldState | None,
+        goal_id: str | None,
+    ) -> CopilotChatResponse:
+        from app.modules.finance_os.platform_ai_runtime.loop.native_loop import run_native_loop
+        from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import Citation, CopilotUsage
+
+        screen = None
+        if world_state and getattr(world_state, "screen", None) is not None:
+            screen = getattr(world_state.screen, "route", None) or getattr(world_state.screen, "entity_type", None)
+        outcome = run_native_loop(
+            message,
+            org_id=org_id,
+            user_id=user_id,
+            roles=roles,
+            attrs=attrs,
+            goal_id=goal_id,
+            screen=screen,
+        )
+        citations = [Citation(**row) for row in outcome.citations if row.get("entity_id")]
+        return CopilotChatResponse(
+            goal_id=goal_id or "",
+            goal_run_id="",
+            status=outcome.status,
+            assistant_message=outcome.message,
+            mode=outcome.mode,
+            plan=PlanMetadata(reasoning="native tool loop", confidence=1.0, risk_level="low"),
+            approval_required=outcome.status == "pending_approval",
+            progress_percent=1.0 if outcome.status == "completed" else 0.0,
+            citations=citations,
+            action_card=outcome.action_card,
+            ask_user=outcome.ask_user,
+            context_summary={"events": outcome.events, "tool_calls": outcome.tool_calls},
+            usage=CopilotUsage(task_class=outcome.task_class, credits_used=0),
+        )
+
 
     def _answer_read(
         self,
@@ -658,6 +740,7 @@ class RuntimeService:
         observations: list[ObservationResult] = []
         steps = 0
         mode = "executing"
+        execute_started = time.perf_counter()
         approval_required = False
         assistant_message = (
             plan_meta.collaboration_message
@@ -982,7 +1065,34 @@ class RuntimeService:
         progress = _graph_progress(graph)
         completed_nodes = [n.id for n in graph.nodes.values() if n.status in {"completed", "skipped"}]
         pending_nodes = [n.id for n in graph.nodes.values() if n.status in {"pending", "running"}]
-        if graph.all_complete() and not approval_required and mode not in {"failed", "blocked", "paused"}:
+        if (
+            (not graph.nodes or steps == 0)
+            and not approval_required
+            and mode not in {"failed", "blocked", "paused"}
+        ):
+            mode = "failed"
+            waive_ai_charge()
+            goal_repository.update_goal_status(org_id, goal_id, status="failed")
+            goal_repository.update_run(
+                org_id,
+                run_id,
+                status="failed",
+                metadata={"checkpoint": "no_steps", "steps_completed": 0},
+            )
+            assistant_message = (
+                plan_meta.collaboration_message
+                or "I did not change anything, because no tool ran. "
+                "Tell me the vendor, invoice number, date and amount, "
+                "for example: create a bill from Acme Traders for 118000 including 18% GST dated 1 Dec."
+            )
+            log_event(
+                "m38.runtime.zero_steps",
+                org_id=org_id,
+                goal_id=goal_id,
+                run_id=run_id,
+                reasoning=plan_meta.reasoning,
+            )
+        elif graph.all_complete() and not approval_required and mode not in {"failed", "blocked", "paused"}:
             mode = "completed"
             # Operational long-running goals stay active for future event cycles (Wave 5)
             goal_row = goal_repository.get_goal(org_id, goal_id) or {}
@@ -1062,6 +1172,17 @@ class RuntimeService:
         )
 
         from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import GoalProgressSnapshot
+
+        if mode in {"failed", "blocked", "blocked_by_firewall", "rate_limited"}:
+            waive_ai_charge()
+        log_event(
+            "m38.runtime.timing",
+            org_id=org_id,
+            stage="execute",
+            duration_ms=round((time.perf_counter() - execute_started) * 1000, 2),
+            status=mode,
+            steps=steps,
+        )
 
         return CopilotChatResponse(
             goal_id=goal_id,

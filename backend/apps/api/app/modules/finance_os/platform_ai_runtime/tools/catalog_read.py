@@ -155,4 +155,13 @@ READ_SPECS: list[ToolSpec] = [
     _r("workflow_intel", "list_bottlenecks", "app.modules.finance_os.workflow_intelligence.services.bottleneck_service", "bottleneck_service", "list_bottlenecks"),
     _r("workflow_intel", "list_sla_risks", "app.modules.finance_os.workflow_intelligence.services.sla_prediction_service", "sla_prediction_service", "list_risks"),
     _r("audit", "search_timeline", "app.modules.finance_os.audit_explorer.repositories.timeline_repository", "timeline_repository", "search"),
+    _r("entity", "search", "app.modules.finance_os.platform_ai_runtime.loop.semantic_tools", "semantic_tool_service", "search", required=("entity",)),
+    _r("entity", "get", "app.modules.finance_os.platform_ai_runtime.loop.semantic_tools", "semantic_tool_service", "get", required=("entity", "entity_id")),
+    _r("entity", "aggregate", "app.modules.finance_os.platform_ai_runtime.loop.semantic_tools", "semantic_tool_service", "aggregate", required=("entity",)),
+    _r("entity", "related", "app.modules.finance_os.platform_ai_runtime.loop.semantic_tools", "semantic_tool_service", "related", required=("entity",)),
+    _r("entity", "open_items", "app.modules.finance_os.platform_ai_runtime.loop.semantic_tools", "semantic_tool_service", "open_items"),
+    _r("calc", "gst_liability_summary", "app.modules.finance_os.platform_ai_runtime.loop.calculators", "calculator_service", "gst_liability_summary"),
+    _r("calc", "tds_summary", "app.modules.finance_os.platform_ai_runtime.loop.calculators", "calculator_service", "tds_summary"),
+    _r("calc", "treasury_cash_position", "app.modules.finance_os.platform_ai_runtime.loop.calculators", "calculator_service", "treasury_cash_position"),
+    _r("calc", "unreconciled_items", "app.modules.finance_os.platform_ai_runtime.loop.calculators", "calculator_service", "unreconciled_items"),
 ]

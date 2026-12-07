@@ -54,6 +54,30 @@ def get_usage(context: RequestContext = Depends(build_request_context)) -> dict:
     }
 
 
+@router.get("/billing/ai-usage")
+def get_ai_usage(
+    context: RequestContext = Depends(build_request_context),
+    user_id: str | None = None,
+    task_class: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict:
+    org_id = _require_org(context)
+    from app.modules.platform.billing.repositories.billing_repository import billing_repository
+
+    try:
+        rows = billing_repository.list_ai_usage(
+            org_id,
+            user_id=user_id,
+            task_class=task_class,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception:
+        rows = []
+    return {"request_id": context.request_id, "items": rows, "verification_status": "billing_ai_usage"}
+
+
 @router.get("/billing/credits")
 def get_credits(context: RequestContext = Depends(build_request_context)) -> dict:
     org_id = _require_org(context)

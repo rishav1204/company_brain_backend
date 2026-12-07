@@ -129,6 +129,7 @@ def test_runtime_answer_read_path(mock_repo, mock_pce, mock_synth) -> None:
     with patch("app.modules.finance_os.platform_ai_runtime.services.runtime_service.settings") as mock_settings:
         mock_settings.m38_context_engine_enabled = True
         mock_settings.m38_read_answer_mode = True
+        mock_settings.m38_native_tool_loop = False
         resp = svc._chat_inner(
             "11111111-1111-4111-8111-111111111111",
             message="Which vendors are paid late?",

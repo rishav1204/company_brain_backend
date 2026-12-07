@@ -41,6 +41,17 @@ CREDIT_CATALOG: dict[str, float] = {
     "audit_copilot": 5.0,
     "analytics_insight": 4.0,
     "generic_llm": 1.0,
+    "m38_copilot_chat": 1.0,
+}
+
+# One charge per task. Clarification turns on the same goal do not add another charge.
+TASK_CLASS_CREDITS: dict[str, float] = {
+    "read": 1.0,
+    "draft": 3.0,
+    "extraction": 5.0,
+    "multi_step": 8.0,
+    "clarify": 0.0,
+    "safety": 0.0,
 }
 
 # Fallback plan matrix when DB schema not ready (tests / dev)
@@ -77,7 +88,7 @@ PLAN_LIMITS: dict[str, dict[str, int | None]] = {
 }
 
 PLAN_INCLUDED_CREDITS: dict[str, float] = {
-    "finance_starter": 0,
+    "finance_starter": 100,
     "finance_growth": 500,
     "finance_os_pro": 2000,
     "enterprise": 0,

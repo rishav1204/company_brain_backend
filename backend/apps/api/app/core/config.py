@@ -221,6 +221,11 @@ class Settings(BaseModel):
     enable_worker_routes: bool = os.getenv("ENABLE_WORKER_ROUTES", "false").lower() == "true"
     m38_context_engine_enabled: bool = os.getenv("M38_CONTEXT_ENGINE_ENABLED", "true").lower() == "true"
     m38_read_answer_mode: bool = os.getenv("M38_READ_ANSWER_MODE", "true").lower() == "true"
+    m38_native_tool_loop: bool = os.getenv("M38_NATIVE_TOOL_LOOP", "false").lower() == "true"
+    m38_native_max_turns: int = int(os.getenv("M38_NATIVE_MAX_TURNS", "12"))
+    m38_native_max_tool_calls: int = int(os.getenv("M38_NATIVE_MAX_TOOL_CALLS", "25"))
+    m38_native_wall_seconds: int = int(os.getenv("M38_NATIVE_WALL_SECONDS", "60"))
+    anthropic_model_reasoning: str = os.getenv("ANTHROPIC_MODEL_REASONING", "")
     m38_working_memory: bool = os.getenv("M38_WORKING_MEMORY", "true").lower() == "true"
     m38_unified_copilot: bool = os.getenv("M38_UNIFIED_COPILOT", "true").lower() == "true"
     m38_default_runtime: bool = os.getenv("M38_DEFAULT_RUNTIME", "true").lower() == "true"

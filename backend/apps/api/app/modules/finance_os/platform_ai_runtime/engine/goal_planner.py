@@ -24,6 +24,38 @@ _MUTATING_VERBS = ("create", "buy", "purchase", "submit", "confirm", "receive", 
 
 _TOOL_SPECS = {f"{s.tool}.{s.method}": s for s in (*READ_SPECS, *DRAFT_SPECS)}
 
+_ALWAYS_TOOLS = (
+    ("ap", "create_invoice"),
+    ("ap", "list_invoices"),
+    ("ap", "list_outstanding"),
+    ("journals", "create_draft"),
+    ("journals", "list_approval_queue"),
+    ("vouchers", "create"),
+    ("ar", "create_invoice"),
+    ("ar", "list_outstanding"),
+)
+
+
+def _catalog_hint(message: str, *, limit: int = 24) -> str:
+    """Stopgap until native tool-use: show the model real tool names for this message."""
+    tokens = set(re.findall(r"[a-z0-9]+", (message or "").lower()))
+    scored: list[tuple[int, str]] = []
+    for spec in (*READ_SPECS, *DRAFT_SPECS):
+        blob = f"{spec.tool} {spec.method} {' '.join(spec.required)}".lower()
+        score = sum(1 for token in tokens if len(token) > 2 and token in blob)
+        if (spec.tool, spec.method) in _ALWAYS_TOOLS:
+            score += 5
+        if score <= 0:
+            continue
+        kind = "read" if spec.read_only else "write, approval required"
+        required = ", ".join(spec.required) if spec.required else "none"
+        scored.append((score, f"- {spec.tool}.{spec.method} ({kind}; required: {required})"))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    lines = [line for _, line in scored[:limit]]
+    if not lines:
+        return "Allowed tools: none matched. Return an empty nodes list and say what is missing."
+    return "Allowed tools. Use only these tool and method names:\n" + "\n".join(lines)
+
 
 def _heuristic_plan(
     message: str,
@@ -266,6 +298,15 @@ def _heuristic_plan(
         graph.add_node(GraphNodeSpec(id="step_3", tool="ap", method="list_outstanding", label="AP outstanding", parallel_group="t_reads"))
         reasoning = "Treasury advisory pack (reads)."
         collab = "I prepared treasury recommendations from cash and AR/AP exposure. No funds moved."
+    elif any(v in text for v in _MUTATING_VERBS):
+        reasoning = (
+            "No catalog template matched this write. Nothing was created. "
+            "The user must supply vendor, invoice number, date and amount."
+        )
+        collab = (
+            "I did not create anything, because I do not have the vendor, invoice number, date and amount. "
+            "Send them in one message, for example: create a bill from Acme Traders for 118000 including 18% GST dated 1 Dec."
+        )
     elif skip_retrieval_steps or (platform_context and platform_context.summaries):
         reasoning = "Context pre-loaded by Platform Context Engine; no retrieval DAG steps."
     else:
@@ -334,10 +375,13 @@ def _llm_plan(
             f"{prompt_assembler.build_planner_context_block(platform_context)[:3000]}\n"
         )
     prompt = (
-        f"User goal: {message}\nWorld state: {json.dumps(ws)[:1500]}\n{ctx_block}"
+        f"User goal: {message}\nWorld state: {json.dumps(ws)[:4000]}\n{ctx_block}"
+        f"{_catalog_hint(message)}\n"
         "Return JSON: {\"reasoning\": str, \"nodes\": [{\"id\", \"tool\", \"method\", \"label\", "
         "\"requires_approval\": bool, \"depends_on\": [], \"params\": {}}], "
-        "\"rollback_strategy\": [{\"after\", \"compensation\"}]}"
+        "\"rollback_strategy\": [{\"after\", \"compensation\"}]}. "
+        "Every node tool and method must be copied from the allowed list. "
+        "If required fields are missing, return nodes as an empty list and say what is missing in reasoning."
     )
     try:
         raw = llm_provider.generate_json(

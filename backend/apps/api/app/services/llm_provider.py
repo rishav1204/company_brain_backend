@@ -71,6 +71,13 @@ class LlmProvider:
             return self.anthropic_client
         return self.openai_client
 
+    @client.setter
+    def client(self, value: Any) -> None:
+        if _provider_name() == "anthropic":
+            self.anthropic_client = value
+        else:
+            self.openai_client = value
+
     def is_ready(self) -> bool:
         """True when AI is on and the active chat provider has a client."""
         if not _ai_master_enabled():
@@ -195,6 +202,92 @@ class LlmProvider:
             model=getattr(response, "model", model),
             provider="anthropic",
         )
+
+    def converse(self, messages: list[dict], tools: list[dict], *, tier: str = "strong") -> dict:
+        """Anthropic tool-use turn. Raises if the provider is down. Does not cache the reply."""
+        if not self.anthropic_client and _provider_name() == "anthropic":
+            raise RuntimeError("Anthropic is not configured. Set ANTHROPIC_API_KEY.")
+        if not _ai_master_enabled():
+            raise RuntimeError("AI is disabled.")
+        from app.services.ai_gateway.model_router import model_router
+
+        aliases = model_router.aliases()
+        model = aliases.get("strong" if tier == "strong" else "cheap") or self._default_chat_model()
+        system_text = ""
+        anth_messages: list[dict[str, Any]] = []
+        for message in messages:
+            role = (message.get("role") or "user").lower()
+            content = str(message.get("content") or "")
+            if role == "system":
+                system_text = content
+            elif role == "assistant":
+                anth_messages.append({"role": "assistant", "content": content})
+            else:
+                anth_messages.append({"role": "user", "content": content})
+        if not anth_messages:
+            anth_messages = [{"role": "user", "content": ""}]
+        if anth_messages[0]["role"] != "user":
+            anth_messages.insert(0, {"role": "user", "content": "(continue)"})
+        anth_tools = [
+            {
+                "name": tool["name"].replace(".", "__"),
+                "description": tool.get("description") or tool["name"],
+                "input_schema": tool.get("input_schema") or {"type": "object", "properties": {}},
+            }
+            for tool in tools
+        ]
+        system_blocks = [
+            {
+                "type": "text",
+                "text": system_text,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ] if system_text else None
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "max_tokens": 4096,
+            "messages": anth_messages,
+            "tools": anth_tools,
+            "timeout": settings.llm_timeout_seconds,
+        }
+        if system_blocks:
+            kwargs["system"] = system_blocks
+        if self.anthropic_client is None:
+            raise RuntimeError("No chat client is configured for tool use.")
+        try:
+            response = self.anthropic_client.messages.create(**kwargs)
+        except Exception:
+            kwargs.pop("tools", None)
+            if system_text:
+                kwargs["system"] = system_text
+            raise
+        text_parts: list[str] = []
+        tool_calls: list[dict] = []
+        for block in getattr(response, "content", None) or []:
+            if getattr(block, "type", None) == "tool_use" or getattr(block, "name", None):
+                raw_name = str(getattr(block, "name", "") or "")
+                tool_calls.append(
+                    {
+                        "name": raw_name.replace("__", "."),
+                        "id": getattr(block, "id", None),
+                        "input": getattr(block, "input", None) or {},
+                    }
+                )
+            text = getattr(block, "text", None)
+            if text:
+                text_parts.append(str(text))
+        usage = getattr(response, "usage", None)
+        tokens = int(getattr(usage, "input_tokens", 0) or 0) + int(getattr(usage, "output_tokens", 0) or 0) if usage else 0
+        log_event("ai.gateway.converse", model=model, tokens=tokens, tool_calls=len(tool_calls))
+        return {"text": "".join(text_parts), "tool_calls": tool_calls, "tokens": tokens}
+
+    def converse_stream(self, messages: list[dict], tools: list[dict], *, tier: str = "strong"):
+        """Yield text deltas, then a final converse result. Falls back to one chunk."""
+        result = self.converse(messages, tools, tier=tier)
+        text = result.get("text") or ""
+        if text:
+            yield {"type": "text", "text": text}
+        yield {"type": "result", **result}
 
     def generate_text(
         self,

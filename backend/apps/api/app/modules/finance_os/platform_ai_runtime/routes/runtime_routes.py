@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import build_request_context
 from app.modules.finance_os.platform_ai_runtime.repositories.goal_repository import goal_repository
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import (
+    ConfirmActionRequest,
     CopilotChatRequest,
     CopilotChatResponse,
     GoalAlternativeRequest,
@@ -77,6 +81,86 @@ def copilot_chat(request: CopilotChatRequest, context=Depends(build_request_cont
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/copilot/chat/stream")
+def copilot_chat_stream(request: CopilotChatRequest, context=Depends(build_request_context)) -> StreamingResponse:
+    require_agent_run(context.user)
+    _require_schema()
+
+    def events():
+        yield "event: status\ndata: {\"stage\": \"started\"}\n\n"
+        response = runtime_service.chat(
+            context.org_id,
+            message=request.message,
+            user_id=context.user_id,
+            roles=context.roles,
+            attrs=context.attrs,
+            world_state=request.world_state,
+            goal_id=request.goal_id,
+            human_approved=request.human_approved,
+            selected_alternative_index=request.selected_alternative_index,
+            prep_only=request.prep_only,
+        )
+        for event in (response.context_summary or {}).get("events") or []:
+            yield f"event: {event.get('type', 'status')}\ndata: {json.dumps(event, default=str)}\n\n"
+        yield f"event: done\ndata: {response.model_dump_json()}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@router.post("/copilot/actions/confirm", response_model=CopilotChatResponse)
+def confirm_action(request: ConfirmActionRequest, context=Depends(build_request_context)) -> CopilotChatResponse:
+    require_agent_run(context.user)
+    from app.core.config import settings
+    from app.modules.finance_os.platform_ai_runtime.loop.cards import plan_hash
+    from app.modules.finance_os.platform_ai_runtime.tools.registry import tool_registry
+
+    if not settings.m38_native_tool_loop:
+        raise HTTPException(status_code=409, detail="Native tool loop is off")
+    expected = plan_hash(
+        {"kind": request.tool, "fields": request.payload, "lines": request.payload.get("lines") or []}
+    )
+    if expected != request.plan_hash:
+        raise HTTPException(status_code=409, detail="The payload changed since you confirmed. Nothing was written.")
+    attrs = dict(context.attrs or {})
+    attrs.update(
+        {
+            "native_loop": True,
+            "card_confirmed": True,
+            "user_id": context.user_id,
+            "goal_id": request.goal_id,
+            "conversation_id": request.goal_id,
+            "idempotency_key": f"{request.goal_id}:{request.plan_hash[:16]}",
+        }
+    )
+    result = tool_registry.execute(
+        context.org_id,
+        tool=request.tool,
+        method=request.method,
+        params=request.payload,
+        actor_id=context.user_id,
+        roles=context.roles,
+        attrs=attrs,
+        human_approved=True,
+    )
+    from app.modules.finance_os.platform_ai_runtime.loop.verify import verify_write
+
+    checked = verify_write(context.org_id, request.tool, request.payload, result)
+    verified = bool(checked.get("ok"))
+    compensation = tool_registry.compensation_for(request.tool, request.method)
+    entity_id = checked.get("entity_id")
+    undo_token = f"{compensation}:{entity_id}" if compensation and entity_id else None
+    return CopilotChatResponse(
+        goal_id=request.goal_id,
+        goal_run_id="",
+        status="completed" if verified else "failed",
+        assistant_message="The draft was saved and re-read." if verified else str(checked.get("detail") or "The draft was not verified."),
+        mode="verified" if verified else "failed",
+        approval_required=False,
+        progress_percent=1.0 if verified else 0.0,
+        context_summary={"result": result, "verified": verified, "undo_token": undo_token, "entity_id": entity_id},
+    )
 
 
 @router.post("/goals/{goal_id}/runs/{run_id}/approve", response_model=CopilotChatResponse)

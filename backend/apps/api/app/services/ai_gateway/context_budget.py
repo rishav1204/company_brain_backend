@@ -10,13 +10,27 @@ from app.services.ai_gateway.types import ExecutionClass
 _MODEL_WINDOWS: dict[str, int] = {
     "gpt-4.1": 128_000,
     "gpt-4.1-mini": 128_000,
-    "default": 32_000,
+    "claude-3-5-haiku-latest": 200_000,
+    "claude-3-5-haiku-20241022": 200_000,
+    "claude-haiku-4-5": 200_000,
+    "claude-3-5-sonnet-latest": 200_000,
+    "claude-sonnet-4-0": 200_000,
+    "claude-haiku-5-5": 200_000,
+    "claude-sonnet-5-5": 200_000,
+    "claude-opus-5-5": 200_000,
+    "default": 200_000,
 }
 
 
 class ContextBudgetEngine:
     def model_window(self, model: str) -> int:
-        return int(_MODEL_WINDOWS.get(model) or _MODEL_WINDOWS["default"])
+        known = _MODEL_WINDOWS.get(model)
+        if known:
+            return int(known)
+        name = (model or "").lower()
+        if name.startswith("claude") or name.startswith("gpt-"):
+            return 200_000
+        return int(_MODEL_WINDOWS["default"])
 
     def budget_for(
         self,
@@ -32,15 +46,15 @@ class ContextBudgetEngine:
         window = self.model_window(model)
         # Reserve output + safety
         class_cap = {
-            ExecutionClass.INTENT_CLASSIFY: 1_500,
+            ExecutionClass.INTENT_CLASSIFY: 4_000,
             ExecutionClass.EMBEDDING: 8_000,
-            ExecutionClass.RETRIEVAL: 4_000,
-            ExecutionClass.ANSWER: 8_000,
-            ExecutionClass.REASONING: 10_000,
-            ExecutionClass.PLANNING: 6_000,
-            ExecutionClass.AGENTIC_WORKFLOW: 6_000,
-            ExecutionClass.LONG_RUNNING_GOAL: 8_000,
-            ExecutionClass.OCR_VISION: 6_000,
+            ExecutionClass.RETRIEVAL: 8_000,
+            ExecutionClass.ANSWER: 16_000,
+            ExecutionClass.REASONING: 20_000,
+            ExecutionClass.PLANNING: 20_000,
+            ExecutionClass.AGENTIC_WORKFLOW: 24_000,
+            ExecutionClass.LONG_RUNNING_GOAL: 20_000,
+            ExecutionClass.OCR_VISION: 16_000,
             ExecutionClass.DETERMINISTIC_TOOL: 500,
             ExecutionClass.NO_AI: 0,
         }.get(execution_class, 8_000)

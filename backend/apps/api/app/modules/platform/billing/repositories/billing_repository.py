@@ -202,8 +202,27 @@ class BillingRepository:
                     """,
                     (org_id,),
                 )
+                existing = cur.fetchone()
+                # A wallet created under the old 0-credit starter plan stays empty until
+                # the first grant. Lift only a never-used wallet, not one the tenant spent down.
+                if (
+                    existing
+                    and included_monthly > 0
+                    and float(existing.get("balance") or 0) == 0
+                    and float(existing.get("included_monthly") or 0) == 0
+                ):
+                    cur.execute(
+                        """
+                        UPDATE billing.org_credit_wallets
+                        SET balance = %s, included_monthly = %s, updated_at = NOW()
+                        WHERE org_id = %s::uuid
+                        RETURNING id::text, balance, included_monthly, purchased_balance, period_start
+                        """,
+                        (included_monthly, included_monthly, org_id),
+                    )
+                    existing = cur.fetchone()
                 conn.commit()
-                return dict(cur.fetchone() or {})
+                return dict(existing or {})
 
     def adjust_credits(
         self,
@@ -272,6 +291,45 @@ class BillingRepository:
                 )
                 conn.commit()
                 return dict(cur.fetchone() or {})
+
+    def list_ai_usage(
+        self,
+        org_id: str,
+        *,
+        user_id: str | None = None,
+        task_class: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        clauses = ["org_id = %s::uuid"]
+        params: list[Any] = [org_id]
+        if task_class:
+            clauses.append("metadata->>'task_class' = %s")
+            params.append(task_class)
+        if user_id:
+            clauses.append("metadata->>'user_id' = %s")
+            params.append(user_id)
+        if date_from:
+            clauses.append("created_at >= %s::timestamptz")
+            params.append(date_from)
+        if date_to:
+            clauses.append("created_at < %s::timestamptz")
+            params.append(date_to)
+        params.append(max(1, min(limit, 500)))
+        sql = f"""
+            SELECT id::text, provider, model, operation_code, prompt_tokens, completion_tokens,
+                   credits_charged, metadata, created_at
+            FROM billing.ai_usage
+            WHERE {' AND '.join(clauses)}
+            ORDER BY created_at DESC
+            LIMIT %s
+        """
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                return [dict(row) for row in cur.fetchall()]
 
     def record_ai_usage(
         self,
