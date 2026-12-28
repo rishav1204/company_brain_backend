@@ -20,8 +20,9 @@ fi
 
 echo "==> Running migrations from ${MIGRATIONS_DIR}"
 cd "${APP_DIR}"
-python backend/scripts/run_migrations.py \
-  --dsn "${POSTGRES_DSN}" \
-  --migrations-dir "${MIGRATIONS_DIR}"
+# The host has no Python; run inside the API image, which has it and psycopg.
+docker compose -f backend/deploy/ec2/docker-compose.prod.yml run --rm --no-deps \
+  -v "${APP_DIR}/backend:/backend" -w /backend \
+  api sh -c 'python scripts/run_migrations.py --dsn "$POSTGRES_DSN" --migrations-dir migrations'
 
 echo "==> Migrations complete"
