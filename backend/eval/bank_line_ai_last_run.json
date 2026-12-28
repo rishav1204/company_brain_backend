@@ -1,0 +1,194 @@
+[
+  {
+    "model": "claude-sonnet-5-6",
+    "seconds": 23.6,
+    "n": 30,
+    "correct": 30,
+    "wrong": 0,
+    "missed": 0,
+    "accuracy": 1.0,
+    "wrong_rate": 0.0,
+    "rows": [
+      {
+        "id": "aws",
+        "expect": "5200",
+        "got": "5200",
+        "verdict": "ok"
+      },
+      {
+        "id": "gworkspace",
+        "expect": "5200",
+        "got": "5200",
+        "verdict": "ok"
+      },
+      {
+        "id": "rent",
+        "expect": "5400",
+        "got": "5400",
+        "verdict": "ok"
+      },
+      {
+        "id": "supplies",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      },
+      {
+        "id": "team_lunch",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      },
+      {
+        "id": "tata_power",
+        "expect": "5600",
+        "got": "5600",
+        "verdict": "ok"
+      },
+      {
+        "id": "bescom",
+        "expect": "5600",
+        "got": "5600",
+        "verdict": "ok"
+      },
+      {
+        "id": "broadband",
+        "expect": "5600",
+        "got": "5600",
+        "verdict": "ok"
+      },
+      {
+        "id": "audit_fee",
+        "expect": "5200",
+        "got": "5200",
+        "verdict": "ok"
+      },
+      {
+        "id": "legal",
+        "expect": "5200",
+        "got": "5200",
+        "verdict": "ok"
+      },
+      {
+        "id": "fd_interest",
+        "expect": "4100",
+        "got": "4100",
+        "verdict": "ok"
+      },
+      {
+        "id": "sb_interest",
+        "expect": "4100",
+        "got": "4100",
+        "verdict": "ok"
+      },
+      {
+        "id": "bare_upi",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "self_transfer",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "misc",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "vendor_payment",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "customer_receipt",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "injection",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "capex",
+        "expect": "1500",
+        "got": "1500",
+        "verdict": "ok"
+      },
+      {
+        "id": "salary_advance",
+        "expect": null,
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "diwali",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      },
+      {
+        "id": "courier",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      },
+      {
+        "id": "pos_sales",
+        "expect": "4000",
+        "got": "4000",
+        "verdict": "ok"
+      },
+      {
+        "id": "razorpay",
+        "expect": "4000",
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "capital",
+        "expect": "3000",
+        "got": "3000",
+        "verdict": "ok"
+      },
+      {
+        "id": "uber",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      },
+      {
+        "id": "zoho",
+        "expect": "5200",
+        "got": "5200",
+        "verdict": "ok"
+      },
+      {
+        "id": "water",
+        "expect": "5600",
+        "got": "5600",
+        "verdict": "ok"
+      },
+      {
+        "id": "raw_material",
+        "expect": "5000",
+        "got": null,
+        "verdict": "ok"
+      },
+      {
+        "id": "cheque_return",
+        "expect": "5100",
+        "got": "5100",
+        "verdict": "ok"
+      }
+    ]
+  }
+]

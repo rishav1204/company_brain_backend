@@ -51,13 +51,20 @@ def aggregate_trial_balance(org_id: str, *, fiscal_period_id: str, company_id: s
             return [dict(r) for r in (cur.fetchall() or [])]
 
 
+# Category for an unmapped account, by account type; the services total categories by these words.
+_TYPE_CATEGORY = {
+    "profit_loss": {"revenue": "revenue", "expense": "expense"},
+    "balance_sheet": {"asset": "assets", "liability": "liabilities", "equity": "equity"},
+}
+
+
 def aggregate_statement(
     org_id: str,
     *,
     fiscal_period_id: str,
     statement_type: str,
 ) -> list[dict]:
-    mappings = mapping_repository.list_financial_mappings(org_id)
+    mappings = mapping_repository.list_financial_mappings(org_id, limit=2000)
     stmt_maps = [m for m in mappings if str(m.get("statement_type")) == statement_type]
     balances = balance_repository.list_by_period(org_id, fiscal_period_id=fiscal_period_id, limit=5000)
     bal_by_account = {str(b.get("account_id")): float(b.get("closing_balance") or 0) for b in balances}
@@ -66,6 +73,25 @@ def aggregate_statement(
         acct = str(m.get("account_id"))
         cat = str(m.get("reporting_category") or "uncategorized")
         rollups[cat] = rollups.get(cat, 0.0) + bal_by_account.get(acct, 0.0)
+    # Accounts nobody mapped still belong on the statement their type implies. Without this every org with
+    # no mappings (all of them so far) got an empty P&L and balance sheet.
+    mapped = {str(m.get("account_id")) for m in mappings}
+    fallback = _TYPE_CATEGORY.get(statement_type, {})
+    for b in balances:
+        acct = str(b.get("account_id"))
+        cat = fallback.get(str(b.get("account_type") or "").lower())
+        if cat and acct not in mapped:
+            rollups[cat] = rollups.get(cat, 0.0) + bal_by_account.get(acct, 0.0)
+    if statement_type == "balance_sheet":
+        # Until year-end closes them into retained earnings, revenue less expenses sits in equity;
+        # without it assets never equal liabilities + equity in an open year.
+        earnings = sum(
+            (1 if str(b.get("account_type") or "").lower() == "revenue" else -1) * float(b.get("closing_balance") or 0)
+            for b in balances
+            if str(b.get("account_type") or "").lower() in {"revenue", "expense"}
+        )
+        if earnings:
+            rollups["equity_current_period_earnings"] = earnings
     return [{"reporting_category": k, "amount": round(v, 2)} for k, v in sorted(rollups.items())]
 
 

@@ -40,18 +40,17 @@ def change_password(
 
 
 def request_password_reset(email: str) -> str | None:
-    user = user_repo.get_by_email(email)
-    if not user or user.get("status") != "active":
-        return None
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     expires = datetime.now(timezone.utc) + timedelta(hours=1)
-    user_repo.create_reset_token(user["id"], token_hash, expires)
+    user = user_repo.issue_reset_token(email, token_hash, expires)
+    if not user:
+        return None
     record_auth_event(
         event="password_reset_request",
         success=True,
         org_id=user["org_id"],
-        user_id=user["id"],
+        user_id=user["user_id"],
         metadata={"email": email},
     )
     _send_reset_email(user["email"], raw_token)
@@ -59,22 +58,17 @@ def request_password_reset(email: str) -> str | None:
 
 
 def confirm_password_reset(token: str, new_password: str) -> None:
+    # check strength first: a weak password must not use up the link
+    try:
+        validate_password_strength(new_password)
+    except ValueError as exc:
+        raise PasswordLifecycleError(str(exc)) from exc
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     row = user_repo.consume_reset_token(token_hash)
     if not row:
         record_auth_event(event="password_reset_confirm", success=False, reason="invalid_token")
         raise PasswordLifecycleError("Invalid or expired reset token")
-    user_id = row["user_id"]
-    from app.services.db import get_db_conn
-
-    with get_db_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT org_id::text AS org_id FROM core.users WHERE id = %s::uuid", (user_id,))
-            user_row = cur.fetchone()
-    if not user_row:
-        raise PasswordLifecycleError("User not found")
-    org_id = user_row["org_id"]
-    validate_password_strength(new_password)
+    user_id, org_id = row["user_id"], row["org_id"]
     new_hash = hash_password(new_password)
     user_repo.update_password(org_id, user_id, new_hash)
     session_repo.revoke_all_for_user(org_id, user_id)
@@ -85,15 +79,20 @@ def _send_reset_email(email: str, token: str) -> None:
     if not settings.password_reset_email_enabled:
         return
     try:
-        from app.modules.platform.notifications.services.email_service import EmailDeliveryError, email_service
+        from app.modules.platform.notifications.services.email_service import email_service
 
         reset_url = f"{settings.app_public_base_url.rstrip('/')}/reset-password?token={token}"
         email_service.send_email(
             to=email,
-            subject="Password reset request",
-            body=f"Use this link to reset your password (valid 1 hour): {reset_url}",
+            subject="Reset your FLORA password",
+            body=(
+                "Someone asked to reset the password for this FLORA account.\n\n"
+                f"Open this link to choose a new password (valid 1 hour):\n{reset_url}\n\n"
+                "If it wasn't you, ignore this email; your password stays the same."
+            ),
         )
-    except EmailDeliveryError:
-        raise
-    except Exception:
-        pass
+    except Exception as exc:
+        # never fail the request: a 500 only for real accounts would reveal which emails have one
+        from app.services.logger import log_event
+
+        log_event("iam.password_reset.email_failed", detail=str(exc)[:200])

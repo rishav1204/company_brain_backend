@@ -1,0 +1,3038 @@
+{
+ "analytics.executive_dashboard": {
+  "description": "Executive dashboard. Read only.",
+  "input_schema": {
+   "properties": {
+    "snapshot_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "analytics.list_insights": {
+  "description": "List insights. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    },
+    "severity": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "analytics.list_kpis": {
+  "description": "List kpis. Read only.",
+  "input_schema": {
+   "properties": {
+    "kpi_codes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "snapshot_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.aging_report": {
+  "description": "Aging report. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.cancel_invoice": {
+  "description": "Cancel invoice. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.check_duplicate": {
+  "description": "Check duplicate. Read only.",
+  "input_schema": {
+   "properties": {
+    "invoice_date": {
+     "type": "string"
+    },
+    "invoice_number": {
+     "type": "string"
+    },
+    "total_amount": {
+     "type": "number"
+    },
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_id",
+    "invoice_number",
+    "total_amount",
+    "invoice_date"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.create_invoice": {
+  "description": "Create invoice. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "branch_id": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "due_date": {
+     "type": "string"
+    },
+    "expense_account_id": {
+     "type": "string"
+    },
+    "goods_receipt_id": {
+     "type": "string"
+    },
+    "gst_amount": {
+     "type": "number"
+    },
+    "invoice_amount": {
+     "type": "number"
+    },
+    "invoice_date": {
+     "type": "string"
+    },
+    "invoice_number": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "purchase_order_id": {
+     "type": "string"
+    },
+    "source_document_id": {
+     "type": "string"
+    },
+    "total_amount": {
+     "type": "number"
+    },
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_id",
+    "invoice_number",
+    "invoice_date",
+    "invoice_amount",
+    "gst_amount",
+    "total_amount"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.create_vendor": {
+  "description": "Create vendor. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "early_payment_discount_days": {
+     "type": "integer"
+    },
+    "early_payment_discount_rate": {
+     "type": "number"
+    },
+    "email": {
+     "type": "string"
+    },
+    "gstin": {
+     "type": "string"
+    },
+    "pan": {
+     "type": "string"
+    },
+    "payable_account_id": {
+     "type": "string"
+    },
+    "payment_terms_days": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "vendor_code": {
+     "type": "string"
+    },
+    "vendor_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_name"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.deactivate_vendor": {
+  "description": "Deactivate vendor. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.get_invoice": {
+  "description": "Get invoice. Read only.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.get_vendor": {
+  "description": "Get vendor. Read only.",
+  "input_schema": {
+   "properties": {
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.list_invoices": {
+  "description": "List invoices. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    },
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.list_outstanding": {
+  "description": "List outstanding. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.list_payments": {
+  "description": "List payments. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.list_vendors": {
+  "description": "List vendors. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.propose_payment_schedule": {
+  "description": "Propose payment schedule. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of_date": {
+     "type": "string"
+    },
+    "cash_available": {
+     "type": "number"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ap.submit_for_approval": {
+  "description": "Submit for approval. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.submit_for_review": {
+  "description": "Submit for review. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ap.vendor_balances": {
+  "description": "Vendor balances. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.aging_report": {
+  "description": "Aging report. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of": {
+     "type": "string"
+    },
+    "customer_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.cancel_invoice": {
+  "description": "Cancel invoice. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.collection_forecast": {
+  "description": "Collection forecast. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.create_customer": {
+  "description": "Create customer. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "credit_limit": {
+     "type": "number"
+    },
+    "customer_code": {
+     "type": "string"
+    },
+    "customer_name": {
+     "type": "string"
+    },
+    "customer_type": {
+     "type": "string"
+    },
+    "email": {
+     "type": "string"
+    },
+    "gstin": {
+     "type": "string"
+    },
+    "pan": {
+     "type": "string"
+    },
+    "payment_terms_days": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "receivable_account_id": {
+     "type": "string"
+    },
+    "revenue_account_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "customer_name"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.create_invoice": {
+  "description": "Create invoice. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "branch_id": {
+     "type": "string"
+    },
+    "cgst": {
+     "type": "number"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "contract_months": {
+     "type": "integer"
+    },
+    "customer_id": {
+     "type": "string"
+    },
+    "due_date": {
+     "type": "string"
+    },
+    "export_zero_rated": {
+     "type": "boolean"
+    },
+    "gst_amount": {
+     "type": "number"
+    },
+    "gst_rate": {
+     "type": "number"
+    },
+    "igst": {
+     "type": "number"
+    },
+    "invoice_date": {
+     "type": "string"
+    },
+    "invoice_number": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "sgst": {
+     "type": "number"
+    },
+    "subtotal": {
+     "type": "number"
+    },
+    "total_amount": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "customer_id",
+    "invoice_number",
+    "invoice_date",
+    "total_amount",
+    "subtotal",
+    "gst_amount"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.customer_balances": {
+  "description": "Customer balances. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.get_customer": {
+  "description": "Get customer. Read only.",
+  "input_schema": {
+   "properties": {
+    "customer_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "customer_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.get_invoice": {
+  "description": "Get invoice. Read only.",
+  "input_schema": {
+   "properties": {
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.list_customers": {
+  "description": "List customers. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "q": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.list_invoices": {
+  "description": "List invoices. Read only.",
+  "input_schema": {
+   "properties": {
+    "customer_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.list_outstanding": {
+  "description": "List outstanding. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "ar.list_overdue": {
+  "description": "List overdue. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "as_of"
+   ],
+   "type": "object"
+  }
+ },
+ "ar.list_receipts": {
+  "description": "List receipts. Read only.",
+  "input_schema": {
+   "properties": {
+    "customer_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "assets.create": {
+  "description": "Create. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "ap_invoice_id": {
+     "type": "string"
+    },
+    "asset_category_id": {
+     "type": "string"
+    },
+    "asset_name": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "cost": {
+     "type": "number"
+    },
+    "cost_center_id": {
+     "type": "string"
+    },
+    "custodian_id": {
+     "type": "string"
+    },
+    "department_id": {
+     "type": "string"
+    },
+    "location": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "purchase_date": {
+     "type": "string"
+    },
+    "salvage_value": {
+     "type": "number"
+    },
+    "source_id": {
+     "type": "string"
+    },
+    "source_type": {
+     "type": "string"
+    },
+    "useful_life_months": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "asset_name"
+   ],
+   "type": "object"
+  }
+ },
+ "assets.get": {
+  "description": "Get. Read only.",
+  "input_schema": {
+   "properties": {
+    "asset_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "asset_id"
+   ],
+   "type": "object"
+  }
+ },
+ "assets.get_register": {
+  "description": "Get register. Read only.",
+  "input_schema": {
+   "properties": {
+    "asset_id": {
+     "type": "string"
+    },
+    "category_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "asset_id"
+   ],
+   "type": "object"
+  }
+ },
+ "assets.list": {
+  "description": "List. Read only.",
+  "input_schema": {
+   "properties": {
+    "category_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "assets.list_candidates": {
+  "description": "List candidates. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "assets.list_categories": {
+  "description": "List categories. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "assets.submit": {
+  "description": "Submit. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "asset_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "asset_id"
+   ],
+   "type": "object"
+  }
+ },
+ "audit.search_timeline": {
+  "description": "Search timeline. Read only.",
+  "input_schema": {
+   "properties": {
+    "event_type": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "object_type": {
+     "type": "string"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "q": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "banking.cancel_payment_request": {
+  "description": "Cancel payment request. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "payment_request_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "payment_request_id"
+   ],
+   "type": "object"
+  }
+ },
+ "banking.create_payment_request": {
+  "description": "Create payment request. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "amount": {
+     "type": "number"
+    },
+    "bank_account_id": {
+     "type": "string"
+    },
+    "beneficiary_id": {
+     "type": "string"
+    },
+    "beneficiary_ref": {
+     "type": "string"
+    },
+    "beneficiary_type": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "currency_code": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "payment_type": {
+     "type": "string"
+    },
+    "scheduled_date": {
+     "type": "string"
+    },
+    "source_id": {
+     "type": "string"
+    },
+    "source_type": {
+     "type": "string"
+    },
+    "start_workflow": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "payment_type",
+    "beneficiary_type",
+    "bank_account_id",
+    "amount",
+    "currency_code",
+    "beneficiary_ref",
+    "scheduled_date",
+    "source_type",
+    "source_id",
+    "company_id"
+   ],
+   "type": "object"
+  }
+ },
+ "banking.get_account": {
+  "description": "Get account. Read only.",
+  "input_schema": {
+   "properties": {
+    "account_id": {
+     "type": "string"
+    },
+    "bank_account_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "account_id",
+    "bank_account_id"
+   ],
+   "type": "object"
+  }
+ },
+ "banking.list_accounts": {
+  "description": "List accounts. Read only.",
+  "input_schema": {
+   "properties": {
+    "active_only": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "banking.list_beneficiaries": {
+  "description": "List beneficiaries. Read only.",
+  "input_schema": {
+   "properties": {
+    "vendor_id": {
+     "type": "string"
+    },
+    "verified_only": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "banking.list_payment_requests": {
+  "description": "List payment requests. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "banking.list_transactions": {
+  "description": "List transactions. Read only.",
+  "input_schema": {
+   "properties": {
+    "bank_account_id": {
+     "type": "string"
+    },
+    "reconciliation_status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "calc.gst_liability_summary": {
+  "description": "Gst liability summary. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "calc.tds_summary": {
+  "description": "Tds summary. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "calc.treasury_cash_position": {
+  "description": "Treasury cash position. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "calc.unreconciled_items": {
+  "description": "Unreconciled items. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "coa.create_account": {
+  "description": "Create account. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "account_code": {
+     "type": "string"
+    },
+    "account_name": {
+     "type": "string"
+    },
+    "account_type": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "currency_code": {
+     "type": "string"
+    },
+    "group_id": {
+     "type": "string"
+    },
+    "is_postable": {
+     "type": "boolean"
+    },
+    "parent_account_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "account_name",
+    "account_code",
+    "account_type",
+    "group_id",
+    "parent_account_id",
+    "is_postable"
+   ],
+   "type": "object"
+  }
+ },
+ "coa.deactivate_account": {
+  "description": "Deactivate account. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "account_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "account_id"
+   ],
+   "type": "object"
+  }
+ },
+ "coa.get_account": {
+  "description": "Get account. Read only.",
+  "input_schema": {
+   "properties": {
+    "account_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "account_id"
+   ],
+   "type": "object"
+  }
+ },
+ "coa.list_accounts": {
+  "description": "List accounts. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "coa.list_cost_centers": {
+  "description": "List cost centers. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "coa.list_financial_mappings": {
+  "description": "List financial mappings. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "coa.list_groups": {
+  "description": "List groups. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "coa.list_gst_mappings": {
+  "description": "List gst mappings. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "compliance.calendar": {
+  "description": "Calendar. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "compliance.dashboard": {
+  "description": "Dashboard. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "compliance.list_obligations": {
+  "description": "List obligations. Read only.",
+  "input_schema": {
+   "properties": {
+    "assigned_to": {
+     "type": "string"
+    },
+    "from_date": {
+     "type": "string"
+    },
+    "priority": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "to_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "compliance.upcoming": {
+  "description": "Upcoming. Read only.",
+  "input_schema": {
+   "properties": {
+    "within_days": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "consolidation.list_branches": {
+  "description": "List branches. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "consolidation.list_hierarchy": {
+  "description": "List hierarchy. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "consolidation.list_intercompany": {
+  "description": "List intercompany. Read only.",
+  "input_schema": {
+   "properties": {
+    "source_company_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "target_company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "consolidation.list_runs": {
+  "description": "List runs. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "entity.aggregate": {
+  "description": "Aggregate. Read only.",
+  "input_schema": {
+   "properties": {
+    "entity": {
+     "type": "string"
+    },
+    "field": {
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "entity"
+   ],
+   "type": "object"
+  }
+ },
+ "entity.get": {
+  "description": "Get. Read only.",
+  "input_schema": {
+   "properties": {
+    "entity": {
+     "type": "string"
+    },
+    "entity_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "entity",
+    "entity_id"
+   ],
+   "type": "object"
+  }
+ },
+ "entity.open_items": {
+  "description": "Open items. Read only.",
+  "input_schema": {
+   "properties": {
+    "entity": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "entity.related": {
+  "description": "Related. Read only.",
+  "input_schema": {
+   "properties": {
+    "entity": {
+     "type": "string"
+    },
+    "entity_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "entity"
+   ],
+   "type": "object"
+  }
+ },
+ "entity.search": {
+  "description": "Search. Read only.",
+  "input_schema": {
+   "properties": {
+    "entity": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "entity"
+   ],
+   "type": "object"
+  }
+ },
+ "expenses.cancel_claim": {
+  "description": "Cancel claim. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "claim_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "claim_id"
+   ],
+   "type": "object"
+  }
+ },
+ "expenses.create_claim": {
+  "description": "Create claim. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "claim_date": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "cost_center_id": {
+     "type": "string"
+    },
+    "department_id": {
+     "type": "string"
+    },
+    "employee_id": {
+     "type": "string"
+    },
+    "expense_category": {
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "employee_id"
+   ],
+   "type": "object"
+  }
+ },
+ "expenses.get_claim": {
+  "description": "Get claim. Read only.",
+  "input_schema": {
+   "properties": {
+    "claim_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "claim_id"
+   ],
+   "type": "object"
+  }
+ },
+ "expenses.list_claims": {
+  "description": "List claims. Read only.",
+  "input_schema": {
+   "properties": {
+    "employee_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "expenses.list_open_advances": {
+  "description": "List open advances. Read only.",
+  "input_schema": {
+   "properties": {
+    "employee_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "expenses.list_policies": {
+  "description": "List policies. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "expenses.submit_claim": {
+  "description": "Submit claim. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "claim_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "claim_id"
+   ],
+   "type": "object"
+  }
+ },
+ "fiscal.close_checklist": {
+  "description": "Close checklist. Read only.",
+  "input_schema": {
+   "properties": {
+    "period_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "fiscal.init_close": {
+  "description": "Init close. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "period_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "fiscal.list_periods": {
+  "description": "List periods. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "fiscal_year_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "fiscal.list_years": {
+  "description": "List years. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "fiscal.submit_close": {
+  "description": "Submit close. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "period_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "fiscal.validate_period": {
+  "description": "Validate period. Read only.",
+  "input_schema": {
+   "properties": {
+    "allow_soft_lock": {
+     "type": "boolean"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "posting_date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "posting_date"
+   ],
+   "type": "object"
+  }
+ },
+ "forecasting.list_forecasts": {
+  "description": "List forecasts. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of_date": {
+     "type": "string"
+    },
+    "forecast_type": {
+     "type": "string"
+    },
+    "horizon_days": {
+     "type": "integer"
+    },
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "forecast_type",
+    "horizon_days"
+   ],
+   "type": "object"
+  }
+ },
+ "gl.list_balances": {
+  "description": "List balances. Read only.",
+  "input_schema": {
+   "properties": {
+    "fiscal_period_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "fiscal_period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "gl.list_entries": {
+  "description": "List entries. Read only.",
+  "input_schema": {
+   "properties": {
+    "account_id": {
+     "type": "string"
+    },
+    "batch_id": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "reference_id": {
+     "type": "string"
+    },
+    "reference_type": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "gl.list_periods": {
+  "description": "List periods. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "gl.trial_balance": {
+  "description": "Trial balance. Read only.",
+  "input_schema": {
+   "properties": {
+    "fiscal_period_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "fiscal_period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.create_adjustment": {
+  "description": "Create adjustment. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "adjustment_date": {
+     "type": "string"
+    },
+    "item_id": {
+     "type": "string"
+    },
+    "quantity": {
+     "type": "string"
+    },
+    "quantity_variance": {
+     "type": "number"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "skip_workflow_check": {
+     "type": "boolean"
+    },
+    "warehouse_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_id",
+    "warehouse_id",
+    "quantity",
+    "quantity_variance"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.create_item": {
+  "description": "Create item. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "item_code": {
+     "type": "string"
+    },
+    "item_name": {
+     "type": "string"
+    },
+    "item_type": {
+     "type": "string"
+    },
+    "uom": {
+     "type": "string"
+    },
+    "valuation_method": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_name"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.create_warehouse": {
+  "description": "Create warehouse. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "location": {
+     "type": "string"
+    },
+    "warehouse_code": {
+     "type": "string"
+    },
+    "warehouse_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "warehouse_name",
+    "warehouse_code"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.deactivate_item": {
+  "description": "Deactivate item. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "item_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_id"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.get_balance": {
+  "description": "Get balance. Read only.",
+  "input_schema": {
+   "properties": {
+    "item_id": {
+     "type": "string"
+    },
+    "warehouse_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_id",
+    "warehouse_id"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.get_item": {
+  "description": "Get item. Read only.",
+  "input_schema": {
+   "properties": {
+    "item_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_id"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.list_balances": {
+  "description": "List balances. Read only.",
+  "input_schema": {
+   "properties": {
+    "warehouse_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "inventory.list_items": {
+  "description": "List items. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "inventory.list_movements": {
+  "description": "List movements. Read only.",
+  "input_schema": {
+   "properties": {
+    "item_id": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "warehouse_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "inventory.list_valuation_snapshots": {
+  "description": "List valuation snapshots. Read only.",
+  "input_schema": {
+   "properties": {
+    "valuation_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "inventory.list_warehouses": {
+  "description": "List warehouses. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "inventory.receive": {
+  "description": "Receive. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "item_id": {
+     "type": "string"
+    },
+    "movement_date": {
+     "type": "string"
+    },
+    "quantity": {
+     "type": "number"
+    },
+    "warehouse_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item_id",
+    "warehouse_id",
+    "quantity"
+   ],
+   "type": "object"
+  }
+ },
+ "inventory.validate_close": {
+  "description": "Validate close. Read only.",
+  "input_schema": {
+   "properties": {
+    "period_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "invoice_ai.list_predictions": {
+  "description": "List predictions. Read only.",
+  "input_schema": {
+   "properties": {
+    "extraction_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "extraction_id"
+   ],
+   "type": "object"
+  }
+ },
+ "journals.create_draft": {
+  "description": "Create draft. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "ai_confidence": {
+     "type": "object"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "currency_code": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "exchange_rate": {
+     "type": "number"
+    },
+    "journal_type": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "posting_date": {
+     "type": "string"
+    },
+    "source_id": {
+     "type": "string"
+    },
+    "source_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "journal_type",
+    "posting_date"
+   ],
+   "type": "object"
+  }
+ },
+ "journals.get": {
+  "description": "Get. Read only.",
+  "input_schema": {
+   "properties": {
+    "journal_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "journal_id"
+   ],
+   "type": "object"
+  }
+ },
+ "journals.list": {
+  "description": "List. Read only.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "journal_status": {
+     "type": "string"
+    },
+    "journal_type": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "journals.list_accruals": {
+  "description": "List accruals. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "journals.list_approval_queue": {
+  "description": "List approval queue. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "journals.list_recurring": {
+  "description": "List recurring. Read only.",
+  "input_schema": {
+   "properties": {
+    "active_only": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "journals.submit_for_approval": {
+  "description": "Submit for approval. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "journal_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "journal_id"
+   ],
+   "type": "object"
+  }
+ },
+ "journals.update_draft": {
+  "description": "Update draft. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "description": {
+     "type": "string"
+    },
+    "journal_id": {
+     "type": "string"
+    },
+    "journal_type": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "posting_date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "journal_id"
+   ],
+   "type": "object"
+  }
+ },
+ "journals.void_draft": {
+  "description": "Void draft. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "journal_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "journal_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.cancel_grn": {
+  "description": "Compensating cancel for draft GRNs only (AI-05). Confirmed receipts require reverse inventory flow. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "grn_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "grn_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.cancel_po": {
+  "description": "Cancel po. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "po_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "po_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.cancel_requisition": {
+  "description": "Cancel requisition. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "pr_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "pr_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.confirm_grn": {
+  "description": "Confirm grn. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "grn_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "grn_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.create_grn": {
+  "description": "Create grn. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "items": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "po_id": {
+     "type": "string"
+    },
+    "received_date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "po_id",
+    "items"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.create_po": {
+  "description": "Create po. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "expected_delivery_date": {
+     "type": "string"
+    },
+    "gst_amount": {
+     "type": "number"
+    },
+    "items": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "po_date": {
+     "type": "string"
+    },
+    "pr_id": {
+     "type": "string"
+    },
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "vendor_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.create_requisition": {
+  "description": "Create requisition. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "company_id": {
+     "type": "string"
+    },
+    "cost_center_id": {
+     "type": "string"
+    },
+    "department_id": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "requester_id": {
+     "type": "string"
+    },
+    "required_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "procurement.get_match_for_invoice": {
+  "description": "Get match for invoice. Read only.",
+  "input_schema": {
+   "properties": {
+    "ap_invoice_id": {
+     "type": "string"
+    },
+    "invoice_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice_id",
+    "ap_invoice_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.get_po": {
+  "description": "Get po. Read only.",
+  "input_schema": {
+   "properties": {
+    "po_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "po_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.get_requisition": {
+  "description": "Get requisition. Read only.",
+  "input_schema": {
+   "properties": {
+    "pr_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "pr_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.list_grns": {
+  "description": "List grns. Read only.",
+  "input_schema": {
+   "properties": {
+    "po_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "po_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.list_matches": {
+  "description": "List matches. Read only.",
+  "input_schema": {
+   "properties": {
+    "po_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "procurement.list_policies": {
+  "description": "List policies. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "procurement.list_pos": {
+  "description": "List pos. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    },
+    "vendor_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "procurement.list_requisitions": {
+  "description": "List requisitions. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "procurement.submit_po": {
+  "description": "Submit po. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "po_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "po_id"
+   ],
+   "type": "object"
+  }
+ },
+ "procurement.submit_requisition": {
+  "description": "Submit requisition. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "pr_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "pr_id"
+   ],
+   "type": "object"
+  }
+ },
+ "reconciliation.list": {
+  "description": "List. Read only.",
+  "input_schema": {
+   "properties": {
+    "bank_transaction_id": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reconciliation.list_exceptions": {
+  "description": "List exceptions. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reconciliation.list_suggestions": {
+  "description": "List suggestions. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reconciliation.list_workbench": {
+  "description": "List workbench. Read only.",
+  "input_schema": {
+   "properties": {
+    "bank_account_id": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reconciliation.suggest_matches": {
+  "description": "Suggest matches. Read only.",
+  "input_schema": {
+   "properties": {
+    "bank_account_id": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reporting.ap_aging": {
+  "description": "Ap aging. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of_date": {
+     "type": "string"
+    },
+    "cursor": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "refresh_if_missing": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reporting.ar_aging": {
+  "description": "Ar aging. Read only.",
+  "input_schema": {
+   "properties": {
+    "as_of_date": {
+     "type": "string"
+    },
+    "cursor": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "refresh_if_missing": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reporting.balance_sheet": {
+  "description": "Balance sheet. Read only.",
+  "input_schema": {
+   "properties": {
+    "coa_snapshot": {
+     "type": "object"
+    },
+    "fiscal_period_id": {
+     "type": "string"
+    },
+    "refresh_if_missing": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "fiscal_period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "reporting.cash_flow": {
+  "description": "Cash flow. Read only.",
+  "input_schema": {
+   "properties": {
+    "fiscal_period_id": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "reporting.gst_report": {
+  "description": "Gst report. Read only.",
+  "input_schema": {
+   "properties": {
+    "refresh_if_missing": {
+     "type": "boolean"
+    },
+    "return_period": {
+     "type": "string"
+    },
+    "return_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_period"
+   ],
+   "type": "object"
+  }
+ },
+ "reporting.pnl": {
+  "description": "Pnl. Read only.",
+  "input_schema": {
+   "properties": {
+    "coa_snapshot": {
+     "type": "object"
+    },
+    "fiscal_period_id": {
+     "type": "string"
+    },
+    "refresh_if_missing": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "fiscal_period_id"
+   ],
+   "type": "object"
+  }
+ },
+ "reporting.tds_report": {
+  "description": "Tds report. Read only.",
+  "input_schema": {
+   "properties": {
+    "form_type": {
+     "type": "string"
+    },
+    "refresh_if_missing": {
+     "type": "boolean"
+    },
+    "return_period": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_period"
+   ],
+   "type": "object"
+  }
+ },
+ "reporting.treasury_report": {
+  "description": "Treasury report. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_compliance.check_upcoming": {
+  "description": "Check upcoming. Read only.",
+  "input_schema": {
+   "properties": {
+    "within_days": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_compliance.list_obligations": {
+  "description": "List obligations. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_gst.calculate": {
+  "description": "Calculate. Read only.",
+  "input_schema": {
+   "properties": {
+    "export_zero_rated": {
+     "type": "boolean"
+    },
+    "gst_rate": {
+     "type": "number"
+    },
+    "gst_type": {
+     "type": "string"
+    },
+    "party_gstin": {
+     "type": "string"
+    },
+    "place_of_supply": {
+     "type": "string"
+    },
+    "supplier_state": {
+     "type": "string"
+    },
+    "taxable_value": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "taxable_value",
+    "gst_rate",
+    "supplier_state"
+   ],
+   "type": "object"
+  }
+ },
+ "tax_gst.generate_return": {
+  "description": "Generate return. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "return_period": {
+     "type": "string"
+    },
+    "return_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_period",
+    "return_type"
+   ],
+   "type": "object"
+  }
+ },
+ "tax_gst.get_return": {
+  "description": "Get return. Read only.",
+  "input_schema": {
+   "properties": {
+    "return_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_id"
+   ],
+   "type": "object"
+  }
+ },
+ "tax_gst.list_reconciliations": {
+  "description": "List reconciliations. Read only.",
+  "input_schema": {
+   "properties": {
+    "match_status": {
+     "type": "string"
+    },
+    "return_period": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_gst.list_registrations": {
+  "description": "List registrations. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_gst.list_returns": {
+  "description": "List returns. Read only.",
+  "input_schema": {
+   "properties": {
+    "return_type": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_gst.list_transactions": {
+  "description": "List transactions. Read only.",
+  "input_schema": {
+   "properties": {
+    "gst_type": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "return_period": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_gst.submit_return": {
+  "description": "Submit return. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "return_id": {
+     "type": "string"
+    },
+    "started_by": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_id",
+    "started_by"
+   ],
+   "type": "object"
+  }
+ },
+ "tax_tds.generate_return": {
+  "description": "Generate return. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "form_type": {
+     "type": "string"
+    },
+    "return_period": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "return_period"
+   ],
+   "type": "object"
+  }
+ },
+ "tax_tds.list_challans": {
+  "description": "List challans. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_tds.list_returns": {
+  "description": "List returns. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_tds.list_sections": {
+  "description": "List sections. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "tax_tds.list_transactions": {
+  "description": "List transactions. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.build_forecast": {
+  "description": "Build forecast. Read only.",
+  "input_schema": {
+   "properties": {
+    "horizon_days": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.cancel_transfer": {
+  "description": "Cancel transfer. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "transfer_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "transfer_id"
+   ],
+   "type": "object"
+  }
+ },
+ "treasury.cashflow_forecast": {
+  "description": "Cashflow forecast. Read only.",
+  "input_schema": {
+   "properties": {
+    "horizon_days": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.create_transfer": {
+  "description": "Create transfer. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "destination_account_id": {
+     "type": "string"
+    },
+    "from_account_id": {
+     "type": "string"
+    },
+    "source_account_id": {
+     "type": "string"
+    },
+    "to_account_id": {
+     "type": "string"
+    },
+    "transfer_amount": {
+     "type": "number"
+    },
+    "transfer_date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from_account_id",
+    "to_account_id",
+    "amount",
+    "source_account_id",
+    "destination_account_id",
+    "transfer_amount",
+    "transfer_date"
+   ],
+   "type": "object"
+  }
+ },
+ "treasury.get_cash_position": {
+  "description": "Get cash position. Read only.",
+  "input_schema": {
+   "properties": {
+    "position_date": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.liquidity_analyze": {
+  "description": "Liquidity analyze. Read only.",
+  "input_schema": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.list_alerts": {
+  "description": "List alerts. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.list_transfers": {
+  "description": "List transfers. Read only.",
+  "input_schema": {
+   "properties": {
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "treasury.snapshot_account": {
+  "description": "Snapshot account. Read only.",
+  "input_schema": {
+   "properties": {
+    "bank_account_id": {
+     "type": "string"
+    },
+    "position_date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "bank_account_id"
+   ],
+   "type": "object"
+  }
+ },
+ "vouchers.cancel": {
+  "description": "Cancel. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "voucher_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "voucher_id"
+   ],
+   "type": "object"
+  }
+ },
+ "vouchers.create": {
+  "description": "Create. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "branch_id": {
+     "type": "string"
+    },
+    "company_id": {
+     "type": "string"
+    },
+    "generator_payload": {
+     "type": "object"
+    },
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "narration": {
+     "type": "string"
+    },
+    "reference_id": {
+     "type": "string"
+    },
+    "reference_type": {
+     "type": "string"
+    },
+    "source_module": {
+     "type": "string"
+    },
+    "voucher_date": {
+     "type": "string"
+    },
+    "voucher_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "voucher_type",
+    "voucher_date",
+    "lines"
+   ],
+   "type": "object"
+  }
+ },
+ "vouchers.get": {
+  "description": "Get. Read only.",
+  "input_schema": {
+   "properties": {
+    "voucher_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "voucher_id"
+   ],
+   "type": "object"
+  }
+ },
+ "vouchers.list": {
+  "description": "List. Read only.",
+  "input_schema": {
+   "properties": {
+    "date_from": {
+     "type": "string"
+    },
+    "date_to": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "q": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "voucher_type": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "vouchers.submit_for_approval": {
+  "description": "Submit for approval. Commit: never runs here. It is queued for human approval.",
+  "input_schema": {
+   "properties": {
+    "voucher_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "voucher_id"
+   ],
+   "type": "object"
+  }
+ },
+ "vouchers.update_draft": {
+  "description": "Update draft. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "lines": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "narration": {
+     "type": "string"
+    },
+    "narration_set": {
+     "type": "boolean"
+    },
+    "voucher_date": {
+     "type": "string"
+    },
+    "voucher_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "voucher_id"
+   ],
+   "type": "object"
+  }
+ },
+ "workflow.start": {
+  "description": "Start. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
+  "input_schema": {
+   "properties": {
+    "metadata": {
+     "type": "object"
+    },
+    "trace_id": {
+     "type": "string"
+    },
+    "workflow_key": {
+     "type": "string"
+    },
+    "workflow_type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "workflow_key"
+   ],
+   "type": "object"
+  }
+ },
+ "workflow_intel.list_bottlenecks": {
+  "description": "List bottlenecks. Read only.",
+  "input_schema": {
+   "properties": {
+    "days": {
+     "type": "integer"
+    },
+    "workflow_type": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ },
+ "workflow_intel.list_sla_risks": {
+  "description": "List sla risks. Read only.",
+  "input_schema": {
+   "properties": {
+    "limit": {
+     "type": "integer"
+    }
+   },
+   "required": [],
+   "type": "object"
+  }
+ }
+}

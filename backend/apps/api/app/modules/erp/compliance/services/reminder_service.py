@@ -24,6 +24,11 @@ class ReminderService:
             count += 1
         return count
 
+    def reschedule_for_obligation(self, org_id: str, *, obligation_id: str, rule: dict, due_date: date) -> int:
+        """Replace the reminders not yet sent with ones for the new due date; sent ones stay as history."""
+        compliance_reminder_repository.delete_unsent(org_id, obligation_id=obligation_id)
+        return self.schedule_for_obligation(org_id, obligation_id=obligation_id, rule=rule, due_date=due_date)
+
     def process_due(self, org_id: str, *, today: date | None = None) -> dict:
         today = today or date.today()
         due_reminders = compliance_reminder_repository.list_due_today(org_id, today=today.isoformat())

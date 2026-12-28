@@ -25,6 +25,32 @@ def _ai_master_enabled() -> bool:
     return _provider_name() not in {"", "none", "off", "disabled", "false", "0"}
 
 
+
+def _embedding_provider() -> str:
+    return (getattr(settings, "embedding_provider", "openai") or "openai").strip().lower()
+
+
+def _voyage_embedding(text: str, *, model: str) -> tuple[list[float], int]:
+    """One text through the Voyage embeddings API. Returns (vector, tokens)."""
+    import httpx
+
+    resp = httpx.post(
+        "https://api.voyageai.com/v1/embeddings",
+        headers={"Authorization": f"Bearer {settings.voyage_api_key}"},
+        json={
+            "input": [text],
+            "model": model,
+            "output_dimension": int(settings.embedding_dimensions),
+        },
+        timeout=settings.llm_timeout_seconds,
+    )
+    resp.raise_for_status()
+    body = resp.json()
+    data = body.get("data") or []
+    if not data:
+        raise RuntimeError("Embedding response returned no data")
+    return [float(x) for x in data[0]["embedding"]], int((body.get("usage") or {}).get("total_tokens") or 0)
+
 class LlmProvider:
     """Multi-provider LLM facade (OpenAI chat/embed + Anthropic Messages)."""
 
@@ -59,9 +85,8 @@ class LlmProvider:
             log_event("llm.anthropic.import_failed", detail="pip install anthropic")
             return
         kwargs: dict[str, Any] = {"api_key": settings.anthropic_api_key}
-        base = (getattr(settings, "anthropic_base_url", "") or "").strip()
-        if base:
-            kwargs["base_url"] = base
+        # Always pass it: the SDK reads ANTHROPIC_BASE_URL itself and breaks on an empty value.
+        kwargs["base_url"] = (getattr(settings, "anthropic_base_url", "") or "").strip() or "https://api.anthropic.com"
         self.anthropic_client = Anthropic(**kwargs)
 
     # Back-compat for older call sites that inspected .client
@@ -92,9 +117,11 @@ class LlmProvider:
     def embedding_ready(self) -> bool:
         if not getattr(settings, "ai_enabled", True):
             return False
-        emb = (getattr(settings, "embedding_provider", "openai") or "openai").strip().lower()
+        emb = _embedding_provider()
         if emb in {"none", "off", "disabled"}:
             return False
+        if emb == "voyage":
+            return bool(getattr(settings, "voyage_api_key", ""))
         return self.openai_client is not None
 
     def active_provider(self) -> str:
@@ -103,12 +130,13 @@ class LlmProvider:
         return _provider_name()
 
     def _default_chat_model(self) -> str:
-        explicit = (getattr(settings, "ai_chat_model", "") or "").strip()
-        if explicit:
-            return explicit
         if _provider_name() == "anthropic":
-            return settings.anthropic_model or "claude-3-5-haiku-latest"
-        return settings.openai_model or "gpt-4.1"
+            from app.services.ai_gateway.model_router import model_router
+
+            # The router skips retired Claude ids that may still sit in .env.
+            return model_router.aliases()["standard"]
+        explicit = (getattr(settings, "ai_chat_model", "") or "").strip()
+        return explicit or settings.openai_model or "gpt-4.1"
 
     def _invoke_chat(
         self,
@@ -172,13 +200,20 @@ class LlmProvider:
         if anth_messages[0]["role"] != "user":
             anth_messages.insert(0, {"role": "user", "content": "(continue)"})
 
+        chosen = model or self._default_chat_model()
         kwargs: dict[str, Any] = {
-            "model": model or self._default_chat_model(),
+            "model": chosen,
             "messages": anth_messages,
-            "temperature": temperature,
             "max_tokens": int(max_tokens or 4096),
             "timeout": settings.llm_timeout_seconds,
         }
+        if _is_claude5(chosen):
+            # 5.x rejects sampling params and always thinks: a small cap could leave no text, so floor it
+            # and keep these single-shot writing calls at low effort.
+            kwargs["max_tokens"] = max(kwargs["max_tokens"], 4096)
+            kwargs["output_config"] = {"effort": "low"}
+        else:
+            kwargs["temperature"] = temperature
         if system_parts:
             kwargs["system"] = "\n\n".join(system_parts)
         response = self.anthropic_client.messages.create(**kwargs)
@@ -203,91 +238,114 @@ class LlmProvider:
             provider="anthropic",
         )
 
-    def converse(self, messages: list[dict], tools: list[dict], *, tier: str = "strong") -> dict:
-        """Anthropic tool-use turn. Raises if the provider is down. Does not cache the reply."""
+    def converse(self, messages: list[dict], tools: list[dict], *, tier: str = "strong", on_text=None) -> dict:
+        """One Anthropic tool-use turn. Messages keep native content blocks (tool_use / tool_result).
+
+        Returns text, tool_calls (dotted names), the assistant content blocks to append verbatim,
+        stop_reason and tokens. Raises if the provider is down. Does not cache the reply.
+        With on_text, the reply is streamed and on_text gets each text delta as it arrives.
+        """
         if not self.anthropic_client and _provider_name() == "anthropic":
             raise RuntimeError("Anthropic is not configured. Set ANTHROPIC_API_KEY.")
         if not _ai_master_enabled():
             raise RuntimeError("AI is disabled.")
+        if self.anthropic_client is None:
+            raise RuntimeError("No chat client is configured for tool use.")
         from app.services.ai_gateway.model_router import model_router
 
         aliases = model_router.aliases()
-        model = aliases.get("strong" if tier == "strong" else "cheap") or self._default_chat_model()
+        copilot = (getattr(settings, "copilot_model", "") or "").strip() if tier == "strong" else ""
+        model = copilot or aliases.get("strong" if tier == "strong" else "cheap") or self._default_chat_model()
         system_text = ""
         anth_messages: list[dict[str, Any]] = []
         for message in messages:
             role = (message.get("role") or "user").lower()
-            content = str(message.get("content") or "")
+            content = message.get("content")
             if role == "system":
-                system_text = content
-            elif role == "assistant":
-                anth_messages.append({"role": "assistant", "content": content})
+                system_text = str(content or "")
+                continue
+            if isinstance(content, list):
+                content = [_to_api_block(block) for block in content]
             else:
-                anth_messages.append({"role": "user", "content": content})
-        if not anth_messages:
-            anth_messages = [{"role": "user", "content": ""}]
-        if anth_messages[0]["role"] != "user":
+                content = str(content or "")
+            anth_messages.append({"role": "assistant" if role == "assistant" else "user", "content": content})
+        if not anth_messages or anth_messages[0]["role"] != "user":
             anth_messages.insert(0, {"role": "user", "content": "(continue)"})
-        anth_tools = [
-            {
-                "name": tool["name"].replace(".", "__"),
+        anth_tools: list[dict[str, Any]] = []
+        for tool in tools:
+            if tool.get("type"):
+                anth_tools.append(dict(tool))  # server tool (e.g. tool search): sent as declared
+                continue
+            entry: dict[str, Any] = {
+                "name": _api_tool_name(tool["name"]),
                 "description": tool.get("description") or tool["name"],
                 "input_schema": tool.get("input_schema") or {"type": "object", "properties": {}},
             }
-            for tool in tools
-        ]
-        system_blocks = [
-            {
-                "type": "text",
-                "text": system_text,
-                "cache_control": {"type": "ephemeral"},
-            }
-        ] if system_text else None
+            if tool.get("defer_loading"):
+                entry["defer_loading"] = True
+            anth_tools.append(entry)
         kwargs: dict[str, Any] = {
             "model": model,
-            "max_tokens": 4096,
+            "max_tokens": 16000,
             "messages": anth_messages,
             "tools": anth_tools,
             "timeout": settings.llm_timeout_seconds,
+            # Caches the growing conversation; the system block below carries its own breakpoint.
+            "cache_control": {"type": "ephemeral"},
         }
-        if system_blocks:
-            kwargs["system"] = system_blocks
-        if self.anthropic_client is None:
-            raise RuntimeError("No chat client is configured for tool use.")
-        try:
-            response = self.anthropic_client.messages.create(**kwargs)
-        except Exception:
-            kwargs.pop("tools", None)
-            if system_text:
-                kwargs["system"] = system_text
-            raise
+        if system_text:
+            kwargs["system"] = [{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}]
+        if _is_claude5(model):
+            kwargs["output_config"] = {"effort": getattr(settings, "m38_native_effort", "medium") or "medium"}
+        api = self.anthropic_client.messages
+        if _has_server_fallback(model):
+            api = self.anthropic_client.beta.messages
+            kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        if on_text is None:
+            response = api.create(**kwargs)
+        else:
+            with api.stream(**kwargs) as stream:
+                for delta in stream.text_stream:
+                    on_text(delta)
+                response = stream.get_final_message()
         text_parts: list[str] = []
         tool_calls: list[dict] = []
+        blocks: list[dict] = []
         for block in getattr(response, "content", None) or []:
-            if getattr(block, "type", None) == "tool_use" or getattr(block, "name", None):
-                raw_name = str(getattr(block, "name", "") or "")
+            dumped = block.model_dump(mode="json", exclude_none=True) if hasattr(block, "model_dump") else dict(block)
+            blocks.append(dumped)
+            kind = dumped.get("type")
+            if kind == "tool_use":
                 tool_calls.append(
                     {
-                        "name": raw_name.replace("__", "."),
-                        "id": getattr(block, "id", None),
-                        "input": getattr(block, "input", None) or {},
+                        "name": str(dumped.get("name") or "").replace("__", "."),
+                        "id": dumped.get("id"),
+                        "input": dumped.get("input") or {},
                     }
                 )
-            text = getattr(block, "text", None)
-            if text:
-                text_parts.append(str(text))
+            elif kind == "text" and dumped.get("text"):
+                text_parts.append(str(dumped["text"]))
+        stop_reason = str(getattr(response, "stop_reason", "") or "")
+        if stop_reason != "tool_use":
+            # Tool inputs are only complete when the model stopped to use them.
+            tool_calls = []
         usage = getattr(response, "usage", None)
         tokens = int(getattr(usage, "input_tokens", 0) or 0) + int(getattr(usage, "output_tokens", 0) or 0) if usage else 0
-        log_event("ai.gateway.converse", model=model, tokens=tokens, tool_calls=len(tool_calls))
-        return {"text": "".join(text_parts), "tool_calls": tool_calls, "tokens": tokens}
-
-    def converse_stream(self, messages: list[dict], tools: list[dict], *, tier: str = "strong"):
-        """Yield text deltas, then a final converse result. Falls back to one chunk."""
-        result = self.converse(messages, tools, tier=tier)
-        text = result.get("text") or ""
-        if text:
-            yield {"type": "text", "text": text}
-        yield {"type": "result", **result}
+        log_event(
+            "ai.gateway.converse",
+            model=model,
+            tokens=tokens,
+            tool_calls=len(tool_calls),
+            stop_reason=stop_reason,
+            cache_read=int(getattr(usage, "cache_read_input_tokens", 0) or 0) if usage else 0,
+        )
+        return {
+            "text": "".join(text_parts),
+            "tool_calls": tool_calls,
+            "content": blocks,
+            "stop_reason": stop_reason,
+            "tokens": tokens,
+        }
 
     def generate_text(
         self,
@@ -414,14 +472,16 @@ class LlmProvider:
     def generate_embedding(self, org_id: str, text: str) -> list[float]:
         if not self.embedding_ready():
             raise RuntimeError(
-                "Embeddings require AI_ENABLED=true, EMBEDDING_PROVIDER=openai, and OPENAI_API_KEY."
+                "Embeddings require AI_ENABLED=true and EMBEDDING_PROVIDER=openai with OPENAI_API_KEY "
+                "or EMBEDDING_PROVIDER=voyage with VOYAGE_API_KEY."
             )
         from app.services.ai_gateway.model_router import model_router
         from app.services.ai_gateway.budget_manager import ai_budget_manager
         from app.services.ai_gateway.token_intel import token_intelligence
         from app.services.ai_gateway.analytics import ai_usage_analytics
 
-        model = settings.retrieval_embedding_model
+        voyage = _embedding_provider() == "voyage"
+        model = settings.voyage_embedding_model if voyage else settings.retrieval_embedding_model
         est_tokens = max(50, len(text) // 4)
         est_cost = model_router.estimate_cost_usd(model, input_tokens=est_tokens, output_tokens=0)
         status = ai_budget_manager.check(org_id, estimated_cost_usd=est_cost)
@@ -436,25 +496,35 @@ class LlmProvider:
             if delay > 0:
                 llm_runtime_guard.backoff(delay)
             try:
-                response = self.openai_client.embeddings.create(
-                    model=model,
-                    input=text,
-                    timeout=settings.llm_timeout_seconds,
-                )
-                if not response.data:
-                    raise RuntimeError("Embedding response returned no data")
+                if voyage:
+                    vector, pt = _voyage_embedding(text, model=model)
+                    pt = pt or est_tokens
+                else:
+                    response = self.openai_client.embeddings.create(
+                        model=model,
+                        input=text,
+                        timeout=settings.llm_timeout_seconds,
+                    )
+                    if not response.data:
+                        raise RuntimeError("Embedding response returned no data")
+                    vector = [float(x) for x in response.data[0].embedding]
+                    usage = getattr(response, "usage", None)
+                    pt = (
+                        int(getattr(usage, "total_tokens", 0) or getattr(usage, "prompt_tokens", 0) or est_tokens)
+                        if usage
+                        else est_tokens
+                    )
+                if len(vector) != int(settings.embedding_dimensions):
+                    # a wrong-sized vector cannot be stored or compared; fail loudly instead of corrupting search
+                    raise RuntimeError(
+                        f"{model} returned {len(vector)} numbers but EMBEDDING_DIMENSIONS is {settings.embedding_dimensions}"
+                    )
                 llm_runtime_guard.record_success(org_id)
-                usage = getattr(response, "usage", None)
-                pt = (
-                    int(getattr(usage, "total_tokens", 0) or getattr(usage, "prompt_tokens", 0) or est_tokens)
-                    if usage
-                    else est_tokens
-                )
                 latency = round((__import__("time").perf_counter() - started) * 1000.0, 2)
                 cost = model_router.estimate_cost_usd(model, input_tokens=pt, output_tokens=0)
                 tel = token_intelligence.build(
                     org_id=org_id,
-                    provider="openai",
+                    provider="voyage" if voyage else "openai",
                     model=model,
                     operation_code="embedding",
                     execution_class=ExecutionClass.EMBEDDING.value,
@@ -475,7 +545,7 @@ class LlmProvider:
                     latency_ms=latency,
                     cache_hit=False,
                 )
-                return [float(x) for x in response.data[0].embedding]
+                return vector
             except Exception as exc:
                 last_error = exc
                 metrics_store.incr_llm_failure()
@@ -565,3 +635,25 @@ class LlmProvider:
 
 
 llm_provider = LlmProvider()
+
+
+def _api_tool_name(name: str) -> str:
+    """Anthropic tool names allow [a-zA-Z0-9_-]; catalog names use dots."""
+    return str(name or "").replace(".", "__")
+
+
+def _to_api_block(block: Any) -> Any:
+    if not isinstance(block, dict):
+        return block
+    if block.get("type") == "tool_use":
+        return {**block, "name": _api_tool_name(block.get("name") or "")}
+    return block
+
+
+def _is_claude5(model: str) -> bool:
+    return str(model or "").startswith(("claude-opus-5", "claude-sonnet-5", "claude-haiku-5", "claude-fable-5", "claude-mythos-5"))
+
+
+def _has_server_fallback(model: str) -> bool:
+    # Claude Haiku 5.5 has no server-side refusal fallback.
+    return str(model or "").startswith(("claude-opus-5", "claude-sonnet-5", "claude-fable-5"))

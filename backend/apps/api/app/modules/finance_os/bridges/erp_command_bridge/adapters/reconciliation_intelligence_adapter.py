@@ -35,6 +35,13 @@ class ReconciliationIntelligenceAdapter:
 
         return classify_narration(narration)
 
+    def suggest_accounts(
+        self, org_id: str, lines: list[dict], accounts: list[dict], past_postings: list[dict] | None = None
+    ) -> list[dict]:
+        from app.modules.finance_os.domain_intelligence.reconciliation.bank_line_ai import suggest_accounts
+
+        return suggest_accounts(org_id, lines, accounts, past_postings)
+
     def detect_anomalies(
         self,
         *,

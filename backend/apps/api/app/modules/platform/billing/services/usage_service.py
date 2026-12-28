@@ -24,6 +24,11 @@ class UsageService:
         return billing_repository.get_usage_metric(org_id, metric_code)
 
     def get_limit(self, org_id: str, limit_code: str) -> int | None:
+        if limit_code == "max_users":
+            # the operator's per-org user count wins over the plan's
+            sub = subscription_service.get_subscription(org_id) or {}
+            if sub.get("max_users"):
+                return int(sub["max_users"])
         plan_key = subscription_service.get_plan_key(org_id)
         return plan_service.get_plan_limit(plan_key, limit_code)
 

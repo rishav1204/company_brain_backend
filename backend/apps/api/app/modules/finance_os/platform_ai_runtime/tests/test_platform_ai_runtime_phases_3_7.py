@@ -2,16 +2,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from app.modules.finance_os.platform_ai_runtime.engine.goal_planner import goal_planner
 from app.modules.finance_os.platform_ai_runtime.engine.rollback_manager import rollback_manager
 from app.modules.finance_os.platform_ai_runtime.engine.self_correction import self_correction
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import GraphNodeSpec, ObservationResult
 
 
-def test_period_close_has_nine_steps() -> None:
-    graph, meta = goal_planner.plan("Run period close checklist", use_llm=False)
-    assert len(graph.nodes) == 9
-    assert "fiscal" in meta.reasoning.lower() or "close" in meta.reasoning.lower()
 
 
 def test_self_correction_apply_alternative() -> None:

@@ -157,8 +157,12 @@ class Settings(BaseModel):
     # Anthropic (Messages API). Default chat model = Haiku family.
     anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
     anthropic_base_url: str = os.getenv("ANTHROPIC_BASE_URL", "")
-    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest")
+    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-6")
     anthropic_model_cheap: str = os.getenv("ANTHROPIC_MODEL_CHEAP", "")
+    # Per-route choice from eval/run_bank_line_ai.py; empty = the class default (standard model).
+    bank_line_ai_model: str = os.getenv("BANK_LINE_AI_MODEL", "claude-sonnet-5-6")
+    # Copilot tool loop (eval/run_copilot_live.py: Opus 5.6, Sonnet 5.6 and Haiku 5.5 all 11/11). Empty = strong alias.
+    copilot_model: str = os.getenv("COPILOT_MODEL", "claude-sonnet-5-6")
     anthropic_model_strong: str = os.getenv("ANTHROPIC_MODEL_STRONG", "")
     # Optional generic overrides (used when set; else provider defaults apply via model_router).
     ai_chat_model: str = os.getenv("AI_CHAT_MODEL", "")
@@ -170,7 +174,12 @@ class Settings(BaseModel):
     llm_tokens_per_minute_per_org: int = int(os.getenv("LLM_TOKENS_PER_MINUTE_PER_ORG", "30000"))
     retrieval_embedding_model: str = os.getenv("RETRIEVAL_EMBEDDING_MODEL", "text-embedding-3-small")
     # Embeddings provider independent of chat when OpenAI key is present (Anthropic has no embed API).
-    embedding_provider: str = os.getenv("EMBEDDING_PROVIDER", "openai")
+    embedding_provider: str = os.getenv("EMBEDDING_PROVIDER", "openai")  # openai | voyage | none
+    voyage_api_key: str = os.getenv("VOYAGE_API_KEY", "")
+    voyage_embedding_model: str = os.getenv("VOYAGE_EMBEDDING_MODEL", "voyage-4")
+    # Stored vector size. OpenAI text-embedding-3-small is 1536; Voyage returns 1024 (also 256/512/2048).
+    # Changing it needs scripts/switch_embeddings.py, which resizes the vector columns and re-embeds.
+    embedding_dimensions: int = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))
     retrieval_chunk_size_tokens: int = _env_or_yaml_int(
         "RETRIEVAL_CHUNK_SIZE_TOKENS", "retrieval", "chunk_size_tokens", default=800
     )
@@ -202,6 +211,7 @@ class Settings(BaseModel):
     smtp_from_email: str = os.getenv("SMTP_FROM_EMAIL", "")
     resend_api_key: str = os.getenv("RESEND_API_KEY", "")
     resend_from_email: str = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+    resend_reply_to: str = os.getenv("RESEND_REPLY_TO", "")
     whatsapp_api_url: str = os.getenv("WHATSAPP_API_URL", "")
     whatsapp_api_token: str = os.getenv("WHATSAPP_API_TOKEN", "")
     sms_api_url: str = os.getenv("SMS_API_URL", "")
@@ -221,10 +231,10 @@ class Settings(BaseModel):
     enable_worker_routes: bool = os.getenv("ENABLE_WORKER_ROUTES", "false").lower() == "true"
     m38_context_engine_enabled: bool = os.getenv("M38_CONTEXT_ENGINE_ENABLED", "true").lower() == "true"
     m38_read_answer_mode: bool = os.getenv("M38_READ_ANSWER_MODE", "true").lower() == "true"
-    m38_native_tool_loop: bool = os.getenv("M38_NATIVE_TOOL_LOOP", "false").lower() == "true"
+    m38_native_effort: str = os.getenv("M38_NATIVE_EFFORT", "medium")
     m38_native_max_turns: int = int(os.getenv("M38_NATIVE_MAX_TURNS", "12"))
     m38_native_max_tool_calls: int = int(os.getenv("M38_NATIVE_MAX_TOOL_CALLS", "25"))
-    m38_native_wall_seconds: int = int(os.getenv("M38_NATIVE_WALL_SECONDS", "60"))
+    m38_native_wall_seconds: int = int(os.getenv("M38_NATIVE_WALL_SECONDS", "120"))
     anthropic_model_reasoning: str = os.getenv("ANTHROPIC_MODEL_REASONING", "")
     m38_working_memory: bool = os.getenv("M38_WORKING_MEMORY", "true").lower() == "true"
     m38_unified_copilot: bool = os.getenv("M38_UNIFIED_COPILOT", "true").lower() == "true"
@@ -320,8 +330,7 @@ class Settings(BaseModel):
     clamav_clamd_host: str = os.getenv("CLAMAV_CLAMD_HOST", "127.0.0.1")
     clamav_clamd_port: int = int(os.getenv("CLAMAV_CLAMD_PORT", "3310"))
 
-    ocr_provider: str = os.getenv("OCR_PROVIDER", "auto")  # auto|openai_vision|pypdf|aws_textract|gcp_documentai
-    ocr_hybrid_validate: bool = os.getenv("OCR_HYBRID_VALIDATE", "true").lower() == "true"
+    ocr_provider: str = os.getenv("OCR_PROVIDER", "auto")  # auto|pypdf|aws_textract|gcp_documentai
 
     aws_region: str = os.getenv("AWS_REGION", "")
     aws_access_key_id: str = os.getenv("AWS_ACCESS_KEY_ID", "")

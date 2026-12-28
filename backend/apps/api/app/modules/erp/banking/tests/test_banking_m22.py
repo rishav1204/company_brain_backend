@@ -254,13 +254,14 @@ def test_mt940_debit() -> None:
     assert rows[0]["type"] == "debit"
 
 
-def test_statement_import_pdf_rejected() -> None:
+def test_statement_import_broken_pdf_is_a_clear_error() -> None:
+    # PDF statements are supported (tests/test_pdf_statement.py); a damaged file must still fail cleanly
     from app.modules.erp.banking.services.statement_import_service import statement_import_service
     try:
         statement_import_service.import_file("org", bank_account_id="b1", file_format="pdf", content=b"%PDF")
         assert False
     except ValueError as exc:
-        assert "not yet supported" in str(exc).lower()
+        assert "could not read pdf" in str(exc).lower()
 
 
 def test_payment_policy_internal_transfer_cfo() -> None:

@@ -4,13 +4,12 @@ from app.modules.erp.query_services import reconciliation_queries
 
 
 def load_reconciliation(org_id: str) -> dict:
-    scan = reconciliation_queries.run_scan(org_id)
-    unreconciled = int(scan.get("unreconciled_count") or 0)
-    open_exc = int(scan.get("open_exceptions") or 0)
-    total = max(unreconciled + open_exc, unreconciled, 1)
-    rate = round(max(0.0, (total - unreconciled) / total * 100.0), 2)
+    # Read only: this used to run the whole reconciliation scan (matching, AI drafts, auto-post rules) a second
+    # time every morning, about 250 s of the analytics job.
+    status = reconciliation_queries.status(org_id)
+    total = int(status["total_lines"])
     return {
-        "unreconciled_count": unreconciled,
-        "open_exceptions": open_exc,
-        "reconciliation_rate": rate,
+        "unreconciled_count": int(status["unreconciled_count"]),
+        "open_exceptions": int(status["open_exceptions"]),
+        "reconciliation_rate": round(status["matched_lines"] / total * 100.0, 2) if total else 100.0,
     }

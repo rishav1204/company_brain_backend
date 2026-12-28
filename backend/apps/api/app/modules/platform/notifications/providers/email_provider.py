@@ -37,12 +37,14 @@ class EmailProvider:
                     "subject": subject,
                     "html": html.escape(body).replace("\n", "<br>"),
                     "text": body,
+                    **({"reply_to": settings.resend_reply_to} if settings.resend_reply_to else {}),
                 },
                 timeout=settings.integration_timeout_seconds,
             )
             if 200 <= response.status_code < 300:
                 return DeliveryResult(status="completed", provider="resend", response=response.json())
-            return DeliveryResult(status="error", provider="resend", detail=f"http_{response.status_code}")
+            # Resend explains refusals (unverified domain, test-mode recipient) in the body
+            return DeliveryResult(status="error", provider="resend", detail=f"http_{response.status_code}: {response.text[:200]}")
         except Exception as exc:
             return DeliveryResult(status="error", provider="resend", detail=str(exc))
 

@@ -35,7 +35,11 @@ def run_digest_batch_for_org(org_id: str) -> dict:
         if compliance_items:
             digest_service.send_digest(org_id, user_id, "compliance_digest", compliance_items)
             processed += 1
-        daily = [str(i.get("payload", {})) for i in items if i["digest_type"] == "daily_finance_summary"]
+        daily = [  # one bullet per line of the summary, not one for the whole block
+            line
+            for i in items if i["digest_type"] == "daily_finance_summary"
+            for line in ((i.get("payload") or {}).get("text") or str(i.get("payload", {}))).splitlines()
+        ]
         if daily:
             digest_service.send_digest(org_id, user_id, "daily_finance_summary", daily)
             processed += 1
@@ -43,10 +47,8 @@ def run_digest_batch_for_org(org_id: str) -> dict:
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
-                ids = [r["id"] for r in rows]
-                for did in ids:
-                    cur.execute(
-                        "UPDATE notifications.digest_queue SET processed = TRUE WHERE id = %s::uuid",
-                        (did,),
-                    )
+                cur.execute(
+                    "UPDATE notifications.digest_queue SET processed = TRUE WHERE id = ANY(%s::uuid[])",
+                    ([r["id"] for r in rows],),
+                )
     return {"processed_batches": processed, "rows": len(rows)}

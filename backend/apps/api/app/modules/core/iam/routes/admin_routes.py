@@ -1,3 +1,9 @@
+import logging
+from datetime import date, datetime, time, timezone
+from uuid import UUID
+
+import psycopg
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -5,9 +11,11 @@ from app.api.deps import build_request_context
 from app.modules.core.iam.repositories import organization_repo, permission_repo, role_repo, user_repo
 from app.modules.core.iam.routes.idempotency_helper import check_idempotency, mark_idempotency
 from app.modules.core.iam.middleware.mutation_guard import require_db_mutation
+from app.modules.core.iam.middleware.permission_guard import require_permission
 from app.modules.core.iam.validators.org_validator import validate_org_slug
 from app.modules.core.iam.validators.permission_validator import validate_permission_key
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["iam-admin"])
 
 
@@ -47,8 +55,23 @@ class CreateOrganizationRequest(BaseModel):
     country_code: str = "IN"
     timezone: str = "Asia/Kolkata"
     currency: str = "INR"
-    plan: str = "starter"
+    plan: str = "finance_starter"
+    admin_email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    valid_until: date | None = None
+    grace_days: int = Field(default=15, ge=0, le=365)
+    max_users: int | None = Field(default=None, ge=1)
     idempotency_key: str | None = None
+
+
+class LicenceRequest(BaseModel):
+    plan_key: str | None = None
+    valid_until: date | None = None  # None = no expiry
+    grace_days: int = Field(default=15, ge=0, le=365)
+    max_users: int | None = Field(default=None, ge=1)  # None = the plan's number
+
+
+class AdminInviteRequest(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class UpdateOrgRequest(BaseModel):
@@ -201,31 +224,127 @@ def remove_role_permission(role_id: str, permission_key: str, context=Depends(bu
 
 
 @router.post("/organizations")
-def create_organization(body: CreateOrganizationRequest, context=Depends(build_request_context)) -> dict:
-    if "tenant_admin" not in {r.lower() for r in context.roles}:
-        raise HTTPException(status_code=403, detail="tenant_admin required to provision organizations")
+def create_organization(body: CreateOrganizationRequest, context=Depends(require_permission("platform.admin"))) -> dict:
+    # Platform operators only: a customer admin cannot sign into another org (one home org per user),
+    # so letting them create orgs only created billable, unreachable tenants.
     try:
         validate_org_slug(body.slug)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    from app.modules.platform.billing.services.plan_service import plan_service
+
+    if not plan_service.get_plan(body.plan):
+        # "starter" used to be the default here, which is not a billing plan, so new orgs got no subscription
+        raise HTTPException(status_code=400, detail=f"Unknown plan: {body.plan}")
     check_idempotency("iam:org_create", context, body.idempotency_key)
-    row = organization_repo.create_organization(
-        body.name,
-        body.slug,
-        country_code=body.country_code,
-        timezone=body.timezone,
-        currency=body.currency,
-        plan=body.plan,
-    )
+    try:
+        row = organization_repo.create_organization(
+            body.name,
+            body.slug,
+            country_code=body.country_code,
+            timezone=body.timezone,
+            currency=body.currency,
+            plan=body.plan,
+            standard_roles=True,
+        )
+    except psycopg.errors.UniqueViolation as exc:
+        raise HTTPException(status_code=409, detail="An organization with this slug already exists") from exc
     try:
         from app.modules.platform.billing.services.subscription_service import subscription_service
 
-        plan_key = body.plan or "finance_starter"
-        subscription_service.bootstrap_org(str(row["id"]), plan_key=plan_key)
+        subscription_service.bootstrap_org(str(row["id"]), plan_key=body.plan)
+        _save_licence(str(row["id"]), body.valid_until, body.grace_days, body.max_users)
     except Exception:
-        pass
+        logger.warning("billing bootstrap failed for new org %s", row["id"], exc_info=True)
+    invite = None
+    if body.admin_email:
+        from app.modules.core.iam.services.invite_service import create_invite
+
+        # The token is returned once; the operator sends it to the customer's first admin.
+        invite = create_invite(
+            org_id=str(row["id"]),
+            email=body.admin_email,
+            role_name="tenant_admin",
+            invited_by=context.user_id,
+            trace_id=context.request_id,
+        )
     mark_idempotency("iam:org_create", context, body.idempotency_key)
-    return {"request_id": context.request_id, "organization": row, "verification_status": "iam_org_created"}
+    return {
+        "request_id": context.request_id,
+        "organization": row,
+        "admin_invite": invite,
+        "verification_status": "iam_org_created",
+    }
+
+
+def _save_licence(org_id: str, valid_until: date | None, grace_days: int, max_users: int | None) -> dict | None:
+    from app.modules.platform.billing.repositories.billing_repository import billing_repository
+
+    # valid through the whole of that day, India time (23:59:59 IST = 18:29:59 UTC)
+    until = datetime.combine(valid_until, time(18, 29, 59), tzinfo=timezone.utc) if valid_until else None
+    return billing_repository.set_licence(org_id, valid_until=until, grace_days=grace_days, max_users=max_users)
+
+
+@router.get("/platform/tenants")
+def list_tenants(context=Depends(require_permission("platform.admin"))) -> dict:
+    from app.modules.platform.billing.repositories.billing_repository import billing_repository
+    from app.modules.platform.billing.services.licence_service import licence_state
+
+    items = []
+    for row in billing_repository.platform_tenants():
+        state = licence_state(row)
+        items.append({
+            **{k: (str(v) if k.endswith("_id") and v else v) for k, v in row.items()},
+            "licence_status": state["status"],
+            "read_only_from": state["read_only_from"],
+            "days_left": state["days_left"],
+            "user_limit": row.get("max_users") or row.get("plan_max_users"),
+        })
+    return {"request_id": context.request_id, "items": items}
+
+
+@router.put("/platform/tenants/{org_id}/licence")
+def set_tenant_licence(org_id: UUID, body: LicenceRequest, context=Depends(require_permission("platform.admin"))) -> dict:
+    from app.modules.platform.billing.services.licence_service import licence_service
+    from app.modules.platform.billing.services.plan_service import plan_service
+    from app.modules.platform.billing.services.subscription_service import subscription_service
+
+    org_id = str(org_id)
+    if body.plan_key:
+        if not plan_service.get_plan(body.plan_key):
+            raise HTTPException(status_code=400, detail=f"Unknown plan: {body.plan_key}")
+        subscription_service.assign_plan(org_id, body.plan_key)
+    elif not subscription_service.get_subscription(org_id):
+        subscription_service.bootstrap_org(org_id)
+    if _save_licence(org_id, body.valid_until, body.grace_days, body.max_users) is None:
+        raise HTTPException(status_code=404, detail="Organisation not found")
+    logger.info("licence set for org %s by %s", org_id, context.user_id)
+    return {"request_id": context.request_id, "licence": licence_service.state(org_id)}
+
+
+@router.post("/platform/tenants/{org_id}/admin-invite")
+def invite_tenant_admin(org_id: UUID, body: AdminInviteRequest, context=Depends(require_permission("platform.admin"))) -> dict:
+    from app.modules.core.iam.services.invite_service import create_invite
+
+    try:
+        invite = create_invite(
+            org_id=str(org_id), email=body.email, role_name="tenant_admin",
+            invited_by=context.user_id, trace_id=context.request_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"request_id": context.request_id, "admin_invite": invite}
+
+
+@router.post("/platform/tenants/{org_id}/invites/{invite_id}/resend")
+def resend_tenant_invite(org_id: UUID, invite_id: UUID, context=Depends(require_permission("platform.admin"))) -> dict:
+    from app.modules.core.iam.services.invite_service import resend_invite
+
+    try:
+        invite = resend_invite(org_id=str(org_id), invite_id=str(invite_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"request_id": context.request_id, "admin_invite": invite}
 
 
 @router.patch("/organizations/current")

@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.modules.core.iam.middleware.permission_guard import require_permission
 from app.modules.erp.ports.intelligence_registry import intelligence_registry
 from app.modules.erp.reconciliation.schemas.reconciliation_schema import (
+    AdjustmentBatchRequest,
+    AutoPostRuleUpdate,
     ExceptionAssignRequest,
     ReconciliationAdjustmentCreate,
     ReconciliationApproveRequest,
@@ -156,30 +159,65 @@ def create_adjustment(request: ReconciliationAdjustmentCreate, context=Depends(r
 
 @router.post("/adjustment/{adjustment_id}/approve")
 def approve_adjustment(adjustment_id: str, context=Depends(require_reconciliation_admin)) -> dict:
-    from app.modules.erp.reconciliation.repositories.adjustment_repository import adjustment_repository
-    from app.modules.platform.governance.engine.policy_engine import evaluate
-
-    adj = adjustment_repository.get(context.org_id, adjustment_id=adjustment_id)
-    amount = float((adj or {}).get("amount") or 0)
-    policy = evaluate(
-        context.org_id,
-        action="reconciliation.override",
-        attrs={"amount": amount, "adjustment_id": adjustment_id},
-        roles=context.roles,
-        actor_user_id=context.user_id,
-        object_type="reconciliation_adjustment",
-        object_id=adjustment_id,
-        dry_run=True,
-    )
-    if not policy.allowed:
-        raise HTTPException(status_code=403, detail=policy.reason or "policy_denied")
     try:
-        item = adjustment_service.approve_and_post(
-            context.org_id, adjustment_id=adjustment_id, approved_by=context.user_id, roles=context.roles
-        )
+        item = _approve_adjustment(context, adjustment_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"request_id": context.request_id, "item": item}
+
+
+@router.post("/adjustment/batch")
+def decide_adjustments(request: AdjustmentBatchRequest, context=Depends(require_reconciliation_admin)) -> dict:
+    """Approve (post) or reject many daily-close drafts; each id succeeds or fails on its own."""
+    results = []
+    for adjustment_id in dict.fromkeys(request.adjustment_ids):
+        try:
+            if request.action == "approve":
+                item = _approve_adjustment(context, adjustment_id)
+            else:
+                item = adjustment_service.reject(context.org_id, adjustment_id=adjustment_id, rejected_by=context.user_id)
+            results.append({"id": adjustment_id, "ok": True, "item": item})
+        except (PermissionError, ValueError) as exc:
+            results.append({"id": adjustment_id, "ok": False, "error": str(exc)})
+    done = sum(r["ok"] for r in results)
+    return {"request_id": context.request_id, "action": request.action, "succeeded": done, "failed": len(results) - done, "results": results}
+
+
+@router.get("/auto-post-rules")
+def list_auto_post_rules(context=Depends(require_reconciliation_read)) -> dict:
+    from app.modules.erp.reconciliation.repositories.auto_post_rule_repository import auto_post_rule_repository
+    from app.modules.erp.reconciliation.services.bank_line_drafts import CATEGORY_ACCOUNTS
+
+    saved = auto_post_rule_repository.list(context.org_id)
+    items = [
+        {"category": c, "enabled": False, "max_amount": None, "owner_user_id": None, **saved.get(c, {})}
+        for c in CATEGORY_ACCOUNTS
+    ]
+    return {"request_id": context.request_id, "items": items}
+
+
+@router.put("/auto-post-rules/{category}")
+def update_auto_post_rule(
+    category: str, body: AutoPostRuleUpdate, context=Depends(require_permission("org.admin"))
+) -> dict:
+    """Entries the rule posts are approved in the saving admin's name, through the normal policy checks."""
+    from app.modules.erp.reconciliation.repositories.auto_post_rule_repository import auto_post_rule_repository
+    from app.modules.erp.reconciliation.services.bank_line_drafts import CATEGORY_ACCOUNTS
+
+    if category not in CATEGORY_ACCOUNTS:
+        raise HTTPException(status_code=404, detail=f"Unknown category: {category}")
+    item = auto_post_rule_repository.upsert(
+        context.org_id, category, enabled=body.enabled, max_amount=body.max_amount, owner_user_id=context.user_id
+    )
+    return {"request_id": context.request_id, "item": item}
+
+
+def _approve_adjustment(context, adjustment_id: str) -> dict:
+    return adjustment_service.approve_with_policy(
+        context.org_id, adjustment_id=adjustment_id, actor_id=context.user_id, roles=context.roles
+    )
 
 
 @router.post("/vendor/{vendor_id}/match/apply")

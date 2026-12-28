@@ -85,17 +85,43 @@ class AdjustmentRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    UPDATE erp.reconciliation_adjustments
-                    SET status = 'posted', journal_id = %s::uuid, approved_by = %s::uuid,
-                        approved_at = NOW(), updated_at = NOW()
-                    WHERE org_id = %s::uuid AND id = %s::uuid
-                    RETURNING id::text, status, journal_id::text
+                    WITH adj AS (
+                      UPDATE erp.reconciliation_adjustments
+                      SET status = 'posted', journal_id = %s::uuid, approved_by = %s::uuid,
+                          approved_at = NOW(), updated_at = NOW()
+                      WHERE org_id = %s::uuid AND id = %s::uuid
+                      RETURNING id, status, journal_id, bank_transaction_id
+                    ), line AS (  -- the bank line is now explained by this journal
+                      UPDATE erp.bank_transactions t
+                      SET reconciliation_status = 'matched', journal_id = adj.journal_id, updated_at = NOW()
+                      FROM adj WHERE t.org_id = %s::uuid AND t.id = adj.bank_transaction_id
+                    )
+                    SELECT id::text, status, journal_id::text FROM adj
                     """,
-                    (journal_id, approved_by, org_id, adjustment_id),
+                    (journal_id, approved_by, org_id, adjustment_id, org_id),
                 )
                 row = cur.fetchone()
                 if not row:
                     raise ValueError("Adjustment not found")
+                return dict(row)
+
+
+    def mark_rejected(self, org_id: str, *, adjustment_id: str, rejected_by: str) -> dict:
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE erp.reconciliation_adjustments
+                    SET status = 'rejected', approved_by = %s::uuid, approved_at = NOW(), updated_at = NOW()
+                    WHERE org_id = %s::uuid AND id = %s::uuid AND status IN ('draft', 'pending_approval')
+                    RETURNING id::text, status
+                    """,
+                    (rejected_by, org_id, adjustment_id),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise ValueError("Adjustment not found or already decided")
                 return dict(row)
 
 

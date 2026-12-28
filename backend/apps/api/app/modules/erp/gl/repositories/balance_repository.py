@@ -13,12 +13,13 @@ class BalanceRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id::text, account_id::text, fiscal_period_id::text,
-                           debit_total, credit_total, closing_balance,
-                           updated_at::text
-                    FROM erp.account_balances
-                    WHERE org_id = %s::uuid AND fiscal_period_id = %s::uuid
-                    ORDER BY updated_at DESC
+                    SELECT b.id::text, b.account_id::text, b.fiscal_period_id::text,
+                           b.debit_total, b.credit_total, b.closing_balance,
+                           b.updated_at::text, c.account_type
+                    FROM erp.account_balances b
+                    LEFT JOIN erp.chart_of_accounts c ON c.id = b.account_id AND c.org_id = b.org_id
+                    WHERE b.org_id = %s::uuid AND b.fiscal_period_id = %s::uuid
+                    ORDER BY b.updated_at DESC
                     LIMIT %s
                     """,
                     (org_id, fiscal_period_id, limit),

@@ -100,6 +100,9 @@ def create_user(body: CreateUserRequest, context=Depends(build_request_context))
     role = role_repo.get_role_by_name(context.org_id, body.role_name)
     if not role:
         raise HTTPException(status_code=404, detail="Role not found")
+    from app.modules.platform.billing.services.usage_service import usage_service
+
+    usage_service.check_quota(context.org_id, "max_users", increment=1)
     user = user_repo.create_user(
         org_id=context.org_id,
         email=body.email,

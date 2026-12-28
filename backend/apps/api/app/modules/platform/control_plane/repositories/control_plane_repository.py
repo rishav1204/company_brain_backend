@@ -130,6 +130,13 @@ class ControlPlaneRepository:
                 return row
 
     def get_org_controls(self, org_id: str) -> dict[str, Any] | None:
+        from app.services.request_memo import remember
+
+        # One read per request: a single request used to read this row six times.
+        row = remember(f"org_controls:{org_id}", lambda: self._read_org_controls(org_id))
+        return dict(row) if row else None
+
+    def _read_org_controls(self, org_id: str) -> dict[str, Any] | None:
         if not table_ready("platform", "org_controls"):
             return None
         with get_db_conn() as conn:
@@ -147,6 +154,9 @@ class ControlPlaneRepository:
                 return dict(row) if row else None
 
     def upsert_org_controls(self, org_id: str, fields: dict[str, Any], *, actor_id: str | None) -> dict[str, Any]:
+        from app.services.request_memo import forget
+
+        forget(f"org_controls:{org_id}")
         existing = self.get_org_controls(org_id) or {}
         lifecycle = fields.get("lifecycle_status", existing.get("lifecycle_status") or "active")
         login_allowed = fields.get("login_allowed", existing.get("login_allowed", True))
@@ -195,6 +205,7 @@ class ControlPlaneRepository:
                 )
                 row = dict(cur.fetchone() or {})
                 conn.commit()
+                forget(f"org_controls:{org_id}")  # later reads in this request see the new row
                 return row
 
     def get_user_controls(self, org_id: str, user_id: str) -> dict[str, Any] | None:

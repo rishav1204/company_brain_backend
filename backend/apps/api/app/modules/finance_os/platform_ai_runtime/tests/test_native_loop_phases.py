@@ -35,12 +35,16 @@ def test_keyword_read_still_skips_the_model_when_loop_is_off() -> None:
     assert result.confidence >= 0.75
 
 
-def test_tool_list_is_capped_and_includes_resolve() -> None:
-    schemas = select_tool_schemas("create an AP invoice for Acme", limit=30)
-    names = [item["name"] for item in schemas]
-    assert len(schemas) <= 30
-    assert "resolve_party" in names
-    assert "ask_user" in names
+def test_tool_list_is_stable_with_catalog_deferred_behind_search() -> None:
+    first = select_tool_schemas("create an AP invoice for Acme")
+    assert first == select_tool_schemas("what is the cash position?")  # same prefix every turn: cacheable
+    loaded = [item["name"] for item in first if not item.get("defer_loading")]
+    assert {"resolve_party", "ask_user", "entity_search", "tool_search_tool_bm25"} <= set(loaded)
+    deferred = [item for item in first if item.get("defer_loading")]
+    assert len(deferred) >= 170
+    invoice = next(item for item in deferred if item["name"] == "ap.create_invoice")
+    assert invoice["input_schema"]["properties"]["invoice_amount"] == {"type": "number"}
+    assert "vendor_id" in invoice["input_schema"]["required"]
 
 
 def test_plan_hash_rejects_a_changed_payload() -> None:
@@ -106,6 +110,40 @@ def test_confirm_stamps_ai_origin_without_changing_other_fields() -> None:
     assert stamped["vendor_id"] == "v-acme-mum"
     assert stamped["metadata"]["created_by_ai"] is True
     assert stamped["metadata"]["conversation_id"] == "goal-1"
+
+
+def test_pending_query_uses_the_two_pending_statuses() -> None:
+    from app.modules.finance_os.platform_ai_runtime.loop.semantic import statuses_for_query
+
+    assert statuses_for_query("pending") == ["pending_review", "pending_approval"]
+    assert statuses_for_query("pending approval") == ["pending_approval"]
+    assert statuses_for_query("Acme Traders") is None
+
+
+def test_repeated_read_answers_with_the_count() -> None:
+    from app.modules.finance_os.platform_ai_runtime.loop.native_loop import ScriptedModel
+
+    class Repeat(ScriptedModel):
+        def converse(self, messages, tools, *, tier="strong"):
+            del messages, tools, tier
+            self.calls += 1
+            return {
+                "tool_calls": [
+                    {"name": "entity_search", "id": f"c{self.calls}", "input": {"entity": "ap_invoice", "query": "approved"}}
+                ],
+                "text": "",
+                "tokens": 10,
+            }
+
+    outcome = run_native_loop(
+        "How many pending AP we have",
+        org_id="11111111-1111-4111-8111-111111111111",
+        model=Repeat(),
+        sandbox=SandboxStore(),
+    )
+    assert outcome.status == "completed"
+    assert outcome.task_class == "read"
+    assert "2" in outcome.message
 
 
 def test_shadow_read_returns_the_row_the_keyword_path_drops() -> None:

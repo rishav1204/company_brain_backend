@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 from app.modules.finance_os.platform_ai_runtime.engine.execution_graph import ExecutionGraph
-from app.modules.finance_os.platform_ai_runtime.engine.goal_planner import goal_planner
 from app.modules.finance_os.platform_ai_runtime.engine.observer import observer
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import GraphNodeSpec, WorldState
 
@@ -27,26 +26,10 @@ def test_execution_graph_has_failed() -> None:
     assert graph.all_complete() is False
 
 
-def test_goal_planner_procurement_heuristic() -> None:
-    graph, meta = goal_planner.plan("Buy 5 laptops from vendor for inventory", use_llm=False)
-    assert len(graph.nodes) >= 4
-    assert meta.approval_points
-    assert "procurement" in meta.reasoning.lower() or "po" in meta.reasoning.lower()
 
 
-def test_goal_planner_collections_heuristic() -> None:
-    graph, meta = goal_planner.plan("Follow up on overdue collections", use_llm=False)
-    tools = {(n.tool, n.method) for n in graph.nodes.values()}
-    assert ("ar", "list_overdue") in tools
-    assert meta.reasoning
 
 
-def test_goal_planner_period_close_heuristic() -> None:
-    graph, _ = goal_planner.plan("Run period close checklist", use_llm=False)
-    assert len(graph.nodes) == 9
-    tools = {n.tool for n in graph.nodes.values()}
-    assert "fiscal" in tools
-    assert "treasury" in tools
 
 
 def test_observer_insufficient_cash_alternatives() -> None:

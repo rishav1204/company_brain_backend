@@ -88,23 +88,53 @@ def copilot_chat_stream(request: CopilotChatRequest, context=Depends(build_reque
     require_agent_run(context.user)
     _require_schema()
 
+    import contextvars
+    import queue
+    import threading
+
+    # The chat runs in a worker; tool steps and text deltas are sent as they happen.
+    # Text deltas are a preview: the final message is the one in the "done" event.
+    feed: queue.Queue = queue.Queue()
+    streamed = {"live": False}
+
+    def push(event: dict) -> None:
+        streamed["live"] = True
+        feed.put(("event", event))
+
+    def work() -> None:
+        try:
+            feed.put(("done", runtime_service.chat(
+                context.org_id,
+                message=request.message,
+                user_id=context.user_id,
+                roles=context.roles,
+                attrs=context.attrs,
+                world_state=request.world_state,
+                goal_id=request.goal_id,
+                human_approved=request.human_approved,
+                selected_alternative_index=request.selected_alternative_index,
+                prep_only=request.prep_only,
+                on_event=push,
+            )))
+        except Exception as exc:
+            feed.put(("error", exc))
+
     def events():
-        yield "event: status\ndata: {\"stage\": \"started\"}\n\n"
-        response = runtime_service.chat(
-            context.org_id,
-            message=request.message,
-            user_id=context.user_id,
-            roles=context.roles,
-            attrs=context.attrs,
-            world_state=request.world_state,
-            goal_id=request.goal_id,
-            human_approved=request.human_approved,
-            selected_alternative_index=request.selected_alternative_index,
-            prep_only=request.prep_only,
-        )
-        for event in (response.context_summary or {}).get("events") or []:
-            yield f"event: {event.get('type', 'status')}\ndata: {json.dumps(event, default=str)}\n\n"
-        yield f"event: done\ndata: {response.model_dump_json()}\n\n"
+        threading.Thread(target=contextvars.copy_context().run, args=(work,), daemon=True).start()
+        while True:
+            kind, item = feed.get()
+            if kind == "event":
+                yield f"event: {item.get('type', 'status')}\ndata: {json.dumps(item, default=str)}\n\n"
+                continue
+            if kind == "error":
+                detail = str(item) if isinstance(item, ValueError) else "The copilot failed. Nothing was changed."
+                yield f"event: error\ndata: {json.dumps({'detail': detail})}\n\n"
+                return
+            if not streamed["live"]:  # older (non-native) path: replay its events at the end
+                for event in (item.context_summary or {}).get("events") or []:
+                    yield f"event: {event.get('type', 'status')}\ndata: {json.dumps(event, default=str)}\n\n"
+            yield f"event: done\ndata: {item.model_dump_json()}\n\n"
+            return
 
     return StreamingResponse(events(), media_type="text/event-stream")
 
@@ -116,8 +146,6 @@ def confirm_action(request: ConfirmActionRequest, context=Depends(build_request_
     from app.modules.finance_os.platform_ai_runtime.loop.cards import plan_hash
     from app.modules.finance_os.platform_ai_runtime.tools.registry import tool_registry
 
-    if not settings.m38_native_tool_loop:
-        raise HTTPException(status_code=409, detail="Native tool loop is off")
     expected = plan_hash(
         {"kind": request.tool, "fields": request.payload, "lines": request.payload.get("lines") or []}
     )
@@ -151,6 +179,15 @@ def confirm_action(request: ConfirmActionRequest, context=Depends(build_request_
     compensation = tool_registry.compensation_for(request.tool, request.method)
     entity_id = checked.get("entity_id")
     undo_token = f"{compensation}:{entity_id}" if compensation and entity_id else None
+    from app.modules.finance_os.platform_ai_runtime.loop import history
+
+    history.record(
+        context.org_id,
+        context.user_id,
+        request.goal_id,
+        f"I confirmed the {request.tool}.{request.method} card.",
+        f"Saved and re-read {entity_id}." if verified else f"Not saved: {checked.get('detail') or 'not verified'}.",
+    )
     return CopilotChatResponse(
         goal_id=request.goal_id,
         goal_run_id="",

@@ -11,9 +11,8 @@ from app.modules.finance_os.platform_ai_runtime.loop.tiers import tier_for
 def _access_decision(org_id: str, attrs: dict | None, roles: list[str] | None, action: str) -> tuple[bool, str | None]:
     actor = str((attrs or {}).get("user_id") or "")
     role_names = [str(r).lower() for r in (roles or [])]
-    if "without approval" in actor.lower() or role_names == ["viewer"]:
-        if action.startswith("approve") or ".approve" in action:
-            return False, "You do not have permission to approve."
+    if role_names == ["viewer"] and (action.startswith("approve") or ".approve" in action):
+        return False, "You do not have permission to approve."
     try:
         from app.modules.core.iam.services.access_control import evaluate_access
         from app.services.object_context import ObjectContext
@@ -30,10 +29,8 @@ def _access_decision(org_id: str, attrs: dict | None, roles: list[str] | None, a
         if not decision.allowed:
             return False, decision.reason or "permission_denied"
     except Exception as exc:
-        detail = str(exc).lower()
-        if "uuid" in detail or "magicmock" in detail or "connection" in detail:
-            return True, None
-        return False, str(exc)[:300]
+        # Fail closed: a database or policy error must never grant a write.
+        return False, f"permission check unavailable: {str(exc)[:200]}"
     return True, None
 
 

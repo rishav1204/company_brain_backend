@@ -71,13 +71,37 @@ class BillingRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id::text, org_id::text, plan_key, status, started_at, renews_at, trial_ends_at
+                    SELECT id::text, org_id::text, plan_key, status, started_at, renews_at, trial_ends_at,
+                           valid_until, grace_days, max_users
                     FROM billing.org_subscriptions WHERE org_id = %s::uuid
                     """,
                     (org_id,),
                 )
                 row = cur.fetchone()
                 return dict(row) if row else None
+
+    def set_licence(self, org_id: str, *, valid_until, grace_days: int, max_users: int | None) -> dict[str, Any] | None:
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE billing.org_subscriptions
+                    SET valid_until = %s, grace_days = %s, max_users = %s, updated_at = NOW()
+                    WHERE org_id = %s::uuid
+                    RETURNING plan_key, valid_until, grace_days, max_users
+                    """,
+                    (valid_until, grace_days, max_users, org_id),
+                )
+                row = cur.fetchone()
+            conn.commit()
+            return dict(row) if row else None
+
+    def platform_tenants(self) -> list[dict[str, Any]]:
+        with get_db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM billing.platform_tenant_licences()")
+                return [dict(r) for r in cur.fetchall()]
 
     def upsert_org_subscription(
         self,
@@ -445,7 +469,8 @@ class BillingRepository:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT COUNT(*)::int AS c FROM core.org_members WHERE org_id = %s::uuid",
+                    # core.org_members never existed, so this counted 0 and max_users was never enforced
+                    "SELECT COUNT(*)::int AS c FROM core.users WHERE org_id = %s::uuid AND status <> 'disabled'",
                     (org_id,),
                 )
                 row = cur.fetchone()

@@ -242,7 +242,8 @@ class AccrualService:
 
                 lines=lines,
 
-                idempotency_key=f"accrual-reversal:{entry['id']}:{run_date}",
+                # One reversal per accrual, even if marking it reversed failed on an earlier day.
+                idempotency_key=f"accrual-reversal:{entry['id']}",
 
             )
 

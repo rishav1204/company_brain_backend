@@ -56,7 +56,7 @@ DRAFT_SPECS: list[ToolSpec] = [
         "deactivate_item",
         required=("item_id",),
     ),
-    _d("inventory", "create_warehouse", "app.modules.erp.inventory.services.warehouse_service", "warehouse_service", "create", required=("warehouse_name",)),
+    _d("inventory", "create_warehouse", "app.modules.erp.inventory.services.item_service", "warehouse_service", "create", required=("warehouse_name",)),
     _d("inventory", "create_adjustment", "app.modules.erp.inventory.services.adjustment_service", "adjustment_service", "create", required=("item_id", "warehouse_id", "quantity")),
     _d(
         "inventory",

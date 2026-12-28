@@ -1,6 +1,7 @@
 import re
 from datetime import date
 from typing import Any
+from uuid import uuid4
 
 from app.services.db import get_db_conn, set_rls_org
 from app.services.repository_pagination import clamp_limit
@@ -31,18 +32,30 @@ class OrganizationRepository:
         timezone: str = "Asia/Kolkata",
         currency: str = "INR",
         plan: str = "starter",
+        *,
+        standard_roles: bool = False,
     ) -> dict[str, Any]:
+        org_id = str(uuid4())
         with get_db_conn() as conn:
+            # RLS only admits an organizations row whose id is the current org, so choose the id first
+            set_rls_org(conn, org_id)
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO core.organizations (name, slug, status, country_code, timezone, currency, plan)
-                    VALUES (%s, %s, 'active', %s, %s, %s, %s)
+                    INSERT INTO core.organizations (id, name, slug, status, country_code, timezone, currency, plan)
+                    VALUES (%s::uuid, %s, %s, 'active', %s, %s, %s, %s)
                     RETURNING id::text AS id, name, slug, status, country_code, timezone, currency, plan
                     """,
-                    (name, slug.strip().lower(), country_code, timezone, currency, plan),
+                    (org_id, name, slug.strip().lower(), country_code, timezone, currency, plan),
                 )
-                return cur.fetchone()
+                row = cur.fetchone()
+                if standard_roles:
+                    from app.modules.core.iam.services.standard_roles import apply_role_permissions, create_standard_roles
+
+                    # same transaction: a failure leaves no half-made org holding the slug
+                    create_standard_roles(cur, row["id"])
+                    apply_role_permissions(cur, row["id"])
+                return row
 
     def get_organization(self, org_id: str) -> dict[str, Any] | None:
         with get_db_conn() as conn:

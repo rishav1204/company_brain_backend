@@ -11,7 +11,7 @@ class TransactionService:
         bank_account_id: str,
         row: dict,
         idempotency_key: str | None = None,
-        source: str = "statement_import",
+        source: str = "manual_import",  # erp.bank_transactions allows bank_feed / manual_import / api / payment_gateway
     ) -> dict:
         amount = float(row.get("amount") or 0)
         if amount == 0:
@@ -20,7 +20,7 @@ class TransactionService:
         key = idempotency_key or f"{bank_account_id}:{row.get('reference')}:{row.get('date')}:{amount}:{tx_type}"
         existing = bank_transaction_repository.find_by_idempotency(org_id, import_idempotency_key=key)
         if existing:
-            return existing
+            return {**existing, "duplicate": True}
         return bank_transaction_repository.create(
             org_id,
             bank_account_id=bank_account_id,

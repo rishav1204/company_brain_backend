@@ -5,7 +5,7 @@ from uuid import UUID
 
 from psycopg.types.json import Json
 
-from app.services.db import get_db_conn, set_rls_org
+from app.services.db import get_db_conn, ensure_rls_org, set_rls_org
 from app.services.schema_registry import table_ready
 
 
@@ -65,7 +65,7 @@ class EventRepository:
         event_version: str = "v1",
         status: str = "published",
     ) -> dict[str, Any]:
-        set_rls_org(conn, org_id)
+        ensure_rls_org(conn, org_id)
         with conn.cursor() as cur:
             cur.execute(
                 """

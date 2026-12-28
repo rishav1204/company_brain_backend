@@ -19,21 +19,37 @@ class QueueRepository:
         event_id: str | None = None,
         max_retries: int = 5,
     ) -> dict[str, Any]:
-        job_id = str(uuid4())
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO platform.queue_jobs (
-                        id, org_id, queue_name, event_id, job_type, payload, max_retries
-                    )
-                    VALUES (%s::uuid, %s::uuid, %s, %s::uuid, %s, %s::jsonb, %s)
-                    RETURNING id::text AS id, status, created_at
-                    """,
-                    (job_id, org_id, queue_name, event_id, job_type, Json(payload), max_retries),
+            return self.create_job_with_conn(
+                conn, org_id=org_id, queue_name=queue_name, job_type=job_type,
+                payload=payload, event_id=event_id, max_retries=max_retries,
+            )
+
+    def create_job_with_conn(
+        self,
+        conn,
+        *,
+        org_id: str,
+        queue_name: str,
+        job_type: str,
+        payload: dict,
+        event_id: str | None = None,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
+        job_id = str(uuid4())
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO platform.queue_jobs (
+                    id, org_id, queue_name, event_id, job_type, payload, max_retries
                 )
-                return cur.fetchone() or {"id": job_id}
+                VALUES (%s::uuid, %s::uuid, %s, %s::uuid, %s, %s::jsonb, %s)
+                RETURNING id::text AS id, status, created_at
+                """,
+                (job_id, org_id, queue_name, event_id, job_type, Json(payload), max_retries),
+            )
+            return cur.fetchone() or {"id": job_id}
 
     def update_job_status(
         self,

@@ -89,14 +89,30 @@ class FiscalPeriodRepository:
                         """
                         SELECT id::text, period_name, lock_status, status, is_locked, start_date::text, end_date::text
                         FROM erp.fiscal_periods
-                        WHERE org_id = %s::uuid AND company_id IS NULL
+                        WHERE org_id = %s::uuid
                           AND %s::date BETWEEN start_date AND end_date
+                        -- No company given: an org-level period wins; otherwise the strictest company
+                        -- period for that date, so a lock in any company is never skipped.
+                        ORDER BY (company_id IS NULL) DESC,
+                                 CASE WHEN is_locked OR lower(coalesce(lock_status, status, 'open')) IN ('locked', 'hard_locked', 'closed') THEN 2
+                                      WHEN lower(coalesce(lock_status, status, 'open')) = 'soft_locked' THEN 1 ELSE 0 END DESC
                         LIMIT 1
                         """,
                         (org_id, posting_date),
                     )
                 row = cur.fetchone()
                 return dict(row) if row else None
+
+    def list_ids_for_date(self, org_id: str, *, on_date: str) -> list[str]:
+        """Every period (one per company, or the org-level one) that contains on_date."""
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            rows = conn.execute(
+                "SELECT id::text AS id FROM erp.fiscal_periods WHERE org_id = %s::uuid AND %s::date BETWEEN start_date AND end_date"
+                " ORDER BY company_id NULLS FIRST",
+                (org_id, on_date[:10]),
+            ).fetchall()
+        return [r["id"] for r in rows]
 
     def set_lock_status(
         self,

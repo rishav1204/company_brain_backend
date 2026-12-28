@@ -490,130 +490,138 @@ def _emit_ap_invoice_due_events(org_id: str) -> None:
     from app.modules.erp.accounts_payable.repositories.invoice_repository import invoice_repository
 
     today = date.today().isoformat()
-    for inv in invoice_repository.list_outstanding(org_id):
-        due = str(inv.get("due_date") or "")[:10]
-        if due and due <= today:
-            emit_invoice_due(org_id, invoice_id=str(inv.get("id")), due_date=due)
+    due = [
+        (str(inv.get("id")), str(inv.get("due_date") or "")[:10])
+        for inv in invoice_repository.list_outstanding(org_id)
+        if str(inv.get("due_date") or "")[:10] and str(inv.get("due_date"))[:10] <= today
+    ]
+    if not due:
+        return
+    # Announce each invoice once per due date. Re-announcing every overdue invoice daily repeated the
+    # notifications and the collections follow-up planning for the same invoices every morning.
+    announced = _announced_invoice_due(org_id, [invoice_id for invoice_id, _ in due])
+    for invoice_id, due_date in due:
+        if (invoice_id, due_date) not in announced:
+            emit_invoice_due(org_id, invoice_id=invoice_id, due_date=due_date)
+
+
+def _announced_invoice_due(org_id: str, invoice_ids: list[str]) -> set[tuple[str, str]]:
+    from app.services.db import get_db_conn, set_rls_org
+
+    with get_db_conn() as conn:
+        set_rls_org(conn, org_id)
+        rows = conn.execute(
+            """
+            SELECT DISTINCT entity_id::text AS invoice_id, payload->>'due_date' AS due_date
+            FROM platform.event_store
+            WHERE org_id = %s::uuid AND event_type = 'invoice.due' AND entity_id = ANY(%s::uuid[])
+            """,
+            (org_id, invoice_ids),
+        ).fetchall()
+    return {(r["invoice_id"], r["due_date"]) for r in rows}
 
 
 def _consume_notification_digest_event(envelope: dict) -> None:
+    from app.modules.platform.notifications.services.daily_finance_summary import queue_for_finance_leads
     from app.modules.platform.notifications.workers.digest_worker import run_digest_batch_for_org
 
     org_id = str(envelope.get("org_id", ""))
-    run_digest_batch_for_org(org_id)
+    _run_daily_job(org_id, "notification_digest", {
+        # once a day: the digest event is claimed per org per day
+        "finance_summary": lambda: queue_for_finance_leads(org_id),
+        "digest_batch": lambda: run_digest_batch_for_org(org_id),
+    })
+
+
+def _step_summary(result, depth: int = 0) -> object:
+    """A small, JSON-safe picture of what a step did, for the schedules page (two levels deep at most)."""
+    if result is None or isinstance(result, (bool, int, float)):
+        return result
+    if isinstance(result, str):
+        return result[:120]
+    if isinstance(result, (list, tuple, set)):
+        return {"count": len(result)}
+    if isinstance(result, dict):
+        return {
+            str(k): _step_summary(v, depth + 1)
+            for k, v in result.items()
+            if depth == 0 or not isinstance(v, dict)
+        }
+    return str(result)[:120]
+
+
+def _run_daily_job(org_id: str, job_key: str, steps: dict) -> dict:
+    """Run a daily job's steps in order; one failing step does not stop the rest. Records the outcome on
+    platform.job_schedules so the schedules page shows completed/failed instead of a lasting "queued"."""
+    import logging
+
+    from app.modules.platform.events.services.scheduling_service import _record
+    from app.services.request_memo import memo_scope
+
+    results: dict = {}
+    failed: dict = {}
+    for name, step in steps.items():
+        try:
+            with memo_scope():
+                results[name] = _step_summary(step())
+        except Exception as exc:
+            logging.getLogger(__name__).warning("%s.%s failed org=%s: %s", job_key, name, org_id, exc, exc_info=True)
+            failed[name] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    _record(org_id, job_key, "failed" if failed else "completed", {"steps": results, "failed": failed} if failed else {"steps": results})
+    return {"steps": results, "failed": failed}
 
 
 def _consume_scheduler_event(envelope: dict) -> None:
     org_id = str(envelope.get("org_id", ""))
     event_type = str(envelope.get("event_type", ""))
+    trace_id = str(envelope.get("trace_id") or "")
     if event_type == "scheduler.notifications.digest":
         _consume_notification_digest_event(envelope)
         return
-    if event_type in {"scheduler.sla.scan", "scheduler.tick"}:
+    if event_type == "scheduler.sla.scan":
         _consume_workflow_sla_event(envelope)
-        if event_type == "scheduler.tick":
-            try:
-                from app.modules.platform.documents.services.retention_service import document_retention_service
+    elif event_type == "scheduler.tick":
+        _consume_workflow_sla_event(envelope)
+        if not org_id:
+            return
+        from app.modules.erp.accounts_receivable.services.dunning_service import dunning_service
+        from app.modules.erp.assets.services.depreciation_service import depreciation_service
+        from app.modules.erp.journals.services.accrual_service import accrual_service
+        from app.modules.erp.journals.services.recurring_journal_service import recurring_journal_service
+        from app.modules.platform.documents.services.retention_service import document_retention_service
+        from app.modules.platform.governance.services.retention_service import retention_service
 
-                document_retention_service.enforce_retention(org_id)
-            except Exception as exc:
-                import logging
-
-                logging.getLogger(__name__).warning("scheduler.tick retention failed org=%s: %s", org_id, exc)
-            if org_id:
-                try:
-                    from app.modules.platform.governance.services.retention_service import retention_service
-
-                    retention_service.run_archival(org_id, resource_type="audit_logs")
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick governance retention failed org=%s: %s", org_id, exc)
-            if org_id:
-                try:
-                    from app.modules.erp.journals.services.recurring_journal_service import recurring_journal_service
-
-                    recurring_journal_service.run_due(org_id)
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick recurring journals failed org=%s: %s", org_id, exc)
-                try:
-                    from app.modules.erp.journals.services.accrual_service import accrual_service
-
-                    accrual_service.process_due_reversals(org_id)
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick accrual reversals failed org=%s: %s", org_id, exc)
-                try:
-                    _emit_ap_invoice_due_events(org_id)
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick AP due invoices failed org=%s: %s", org_id, exc)
-                try:
-                    from app.modules.erp.accounts_receivable.services.dunning_service import dunning_service
-
-                    dunning_service.process_due_invoices(org_id)
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick AR dunning failed org=%s: %s", org_id, exc)
-                try:
-                    from app.modules.erp.assets.services.depreciation_service import depreciation_service
-
-                    depreciation_service.run_due(org_id)
-                except Exception as exc:
-                    import logging
-
-                    logging.getLogger(__name__).warning("scheduler.tick asset depreciation failed org=%s: %s", org_id, exc)
-    elif event_type in {"scheduler.escalation.scan"}:
+        _run_daily_job(org_id, "tick", {
+            "document_retention": lambda: document_retention_service.enforce_retention(org_id),
+            "audit_archival": lambda: retention_service.run_archival(org_id, resource_type="audit_logs"),
+            "recurring_journals": lambda: recurring_journal_service.run_due(org_id),
+            "accrual_reversals": lambda: accrual_service.process_due_reversals(org_id),
+            "ap_due_invoices": lambda: _emit_ap_invoice_due_events(org_id),
+            "ar_dunning": lambda: dunning_service.process_due_invoices(org_id),
+            "depreciation": lambda: depreciation_service.run_due(org_id),
+        })
+    elif event_type == "scheduler.escalation.scan":
         _consume_workflow_escalation_event(envelope)
-    elif event_type in {"scheduler.reconciliation.daily"}:
+    elif event_type == "scheduler.reconciliation.daily":
         from app.modules.platform.events.workers.reconciliation_worker import process_reconciliation_event
 
-        process_reconciliation_event(org_id, envelope)
-    elif event_type in {"scheduler.compliance.daily"}:
-        if org_id:
-            try:
-                from app.modules.erp.compliance.services.compliance_scheduler_service import compliance_scheduler_service
+        process_reconciliation_event(org_id, envelope)  # records its own outcome
+    elif event_type == "scheduler.compliance.daily" and org_id:
+        from app.modules.erp.compliance.services.compliance_scheduler_service import compliance_scheduler_service
 
-                compliance_scheduler_service.run_daily(org_id)
-            except Exception as exc:
-                import logging
+        _run_daily_job(org_id, "compliance", {"checks": lambda: compliance_scheduler_service.run_daily(org_id)})
+    elif event_type == "scheduler.treasury.daily" and org_id:
+        from app.modules.erp.treasury.jobs.treasury_daily_job import run_treasury_daily
 
-                logging.getLogger(__name__).warning("scheduler.compliance.daily failed org=%s: %s", org_id, exc)
-    elif event_type in {"scheduler.treasury.daily"}:
-        if org_id:
-            try:
-                from app.modules.erp.treasury.jobs.treasury_daily_job import run_treasury_daily
+        _run_daily_job(org_id, "treasury", {"cash_position": lambda: run_treasury_daily(org_id)})
+    elif event_type == "scheduler.reports.daily" and org_id:
+        from app.modules.erp.reporting.pipelines.report_refresh_pipeline import run_refresh as run_report_refresh
 
-                run_treasury_daily(org_id)
-            except Exception as exc:
-                import logging
+        _run_daily_job(org_id, "reports", {"refresh": lambda: run_report_refresh(org_id, trace_id=trace_id, scheduled=True)})
+    elif event_type == "scheduler.analytics.daily" and org_id:
+        from app.modules.finance_os.analytics.pipelines.analytics_refresh_pipeline import run_refresh as run_analytics_refresh
 
-                logging.getLogger(__name__).warning("scheduler.treasury.daily failed org=%s: %s", org_id, exc)
-    elif event_type in {"scheduler.reports.daily"}:
-        if org_id:
-            try:
-                from app.modules.erp.reporting.pipelines.report_refresh_pipeline import run_refresh as run_report_refresh
-
-                run_report_refresh(org_id, trace_id=str(envelope.get("trace_id") or ""))
-            except Exception as exc:
-                import logging
-
-                logging.getLogger(__name__).warning("scheduler.reports.daily failed org=%s: %s", org_id, exc)
-    elif event_type in {"scheduler.analytics.daily"}:
-        if org_id:
-            try:
-                from app.modules.finance_os.analytics.pipelines.analytics_refresh_pipeline import run_refresh as run_analytics_refresh
-
-                run_analytics_refresh(org_id, trace_id=str(envelope.get("trace_id") or ""))
-            except Exception as exc:
-                import logging
-
-                logging.getLogger(__name__).warning("scheduler.analytics.daily failed org=%s: %s", org_id, exc)
+        _run_daily_job(org_id, "analytics", {"refresh": lambda: run_analytics_refresh(org_id, trace_id=trace_id)})
 
 
 def _consume_ai_queue_event(envelope: dict) -> None:
@@ -1092,7 +1100,7 @@ def _consume_reporting_refresh(envelope: dict) -> None:
         "erp.fiscal_period.closed",
         "erp.period.closed",
         "forecast.generated",
-        "scheduler.reports.daily",
+        # scheduler.reports.daily is handled (and its outcome recorded) by _consume_scheduler_event
     }
     if event_type not in trigger_events:
         return
@@ -1117,7 +1125,12 @@ def _consume_reporting_refresh(envelope: dict) -> None:
         last[key] = now
         setattr(_consume_reporting_refresh, "_last", last)
         payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else {}
-        run_refresh(org_id, fiscal_period_id=payload.get("fiscal_period_id"), trace_id=str(envelope.get("trace_id") or ""))
+        run_refresh(
+            org_id,
+            fiscal_period_id=payload.get("fiscal_period_id"),
+            journal_id=payload.get("journal_id"),
+            trace_id=str(envelope.get("trace_id") or ""),
+        )
     except Exception:
         pass
 
@@ -1175,13 +1188,16 @@ def _consume_analytics_refresh(envelope: dict) -> None:
         "erp.period.closed",
         "payment.executed",
         "reconciliation.completed",
-        "scheduler.analytics.daily",
+        # scheduler.analytics.daily is handled (and its outcome recorded) by _consume_scheduler_event
     }
     if event_type not in trigger_events:
         return
     org_id = str(envelope.get("org_id", ""))
     if not org_id:
         return
+    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else {}
+    if payload.get("report_type") == "refresh_daily":
+        return  # the scheduled analytics job runs after the daily reports; refreshing here too doubled the work
     try:
         from time import time
 
@@ -1199,7 +1215,6 @@ def _consume_analytics_refresh(envelope: dict) -> None:
             return
         last[key] = now
         setattr(_consume_analytics_refresh, "_last", last)
-        payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else {}
         run_refresh(org_id, fiscal_period_id=payload.get("fiscal_period_id"), trace_id=str(envelope.get("trace_id") or ""))
     except Exception:
         pass
@@ -1591,17 +1606,20 @@ def _consume_treasury_events(envelope: dict) -> None:
 
     if event_type in {"bank.statement.imported", "bank.feed.imported", "bank.transaction.imported"}:
         bank_account_id = str(payload.get("bank_account_id") or "").strip()
+        # statement/transaction.imported fire after rows are stored; re-importing on them looped and added stub rows.
+        has_feed = event_type == "bank.feed.imported" or isinstance(payload.get("transactions"), list)
         if bank_account_id:
             try:
                 from app.modules.erp.treasury.services.bank_feed_service import bank_feed_service
 
-                bank_feed_service.import_feed(
-                    org_id,
-                    bank_account_id=bank_account_id,
-                    provider=str(payload.get("provider") or "stub_bank"),
-                    payload=payload,
-                    transactions=payload.get("transactions") if isinstance(payload.get("transactions"), list) else None,
-                )
+                if has_feed:
+                    bank_feed_service.import_feed(
+                        org_id,
+                        bank_account_id=bank_account_id,
+                        provider=str(payload.get("provider") or "stub_bank"),
+                        payload=payload,
+                        transactions=payload.get("transactions") if isinstance(payload.get("transactions"), list) else None,
+                    )
             except Exception as exc:
                 import logging
 

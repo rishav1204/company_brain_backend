@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -38,6 +39,7 @@ Platform rules
 - A customer invoice is an AR invoice. The sales voucher appears when it is issued.
 - Journal -> journal draft, debit equals credit.
 - A hard-locked period blocks the write.
+- A count uses entity_aggregate once, with field "count". Pending AP means status pending_review or pending_approval. Do not call the same tool again with the same arguments.
 """
 
 
@@ -60,56 +62,154 @@ class LoopOutcome:
     verified: bool = False
     provider_down: bool = False
     model_calls: int = 0
+    goal_id: str = ""
 
 
-def select_tool_schemas(message: str, *, screen: str | None = None, limit: int = 30) -> list[dict]:
+_ENTITIES = ["vendor", "customer", "ap_invoice", "account", "journal", "voucher"]
+_ENTITY = {"type": "string", "enum": _ENTITIES}
+
+# Built-ins stay loaded; every catalog tool is deferred behind tool search, so the tool list
+# is identical on every turn and the tools + system prefix stays prompt-cached.
+_BUILTINS: list[dict] = [
+    {
+        "name": "resolve_party",
+        "description": "Find a vendor or customer by name. Returns at most 3 matches. On a tie it asks the user; never guess.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}, "kind": {"type": "string", "enum": ["vendor", "customer"]}},
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "resolve_account",
+        "description": "Find a ledger account by name or code. Returns the top 3.",
+        "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+    },
+    {
+        "name": "resolve_period",
+        "description": "The fiscal period containing a date, with its lock status (open, soft_locked, hard_locked).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"date": {"type": "string", "description": "YYYY-MM-DD"}, "company_id": {"type": "string"}},
+            "required": ["date"],
+        },
+    },
+    {
+        "name": "current_context",
+        "description": "The screen, record and selection the user is looking at.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "ask_user",
+        "description": "Ask one question with tappable options when a required field is missing or several records match.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "question": {"type": "string"},
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "label": {"type": "string"},
+                            "effect": {"type": "string"},
+                            "recommended": {"type": "boolean"},
+                        },
+                        "required": ["id", "label"],
+                    },
+                },
+            },
+            "required": ["question", "options"],
+        },
+    },
+    {
+        "name": "entity_search",
+        "description": "Search one kind of record. Returns rows, the full total, and truncated. A status word in query (pending, open, approved, paid) filters by status.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "entity": _ENTITY,
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+            },
+            "required": ["entity"],
+        },
+    },
+    {
+        "name": "entity_get",
+        "description": "One record by id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"entity": _ENTITY, "entity_id": {"type": "string"}},
+            "required": ["entity", "entity_id"],
+        },
+    },
+    {
+        "name": "entity_aggregate",
+        "description": "Count or sum on the server. Use field \"count\" for how many; a numeric field name to sum. Use this for totals, never add up a page yourself.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"entity": _ENTITY, "field": {"type": "string"}, "query": {"type": "string"}},
+            "required": ["entity", "field"],
+        },
+    },
+    {
+        "name": "open_items",
+        "description": "Open payables (ap_invoice) with a server-side total.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"entity": {"type": "string", "enum": ["ap_invoice"]}, "query": {"type": "string"}},
+            "required": ["entity"],
+        },
+    },
+    {
+        "name": "run_playbook",
+        "description": "Prepare a checklist for month_end_close, gst_prep or collections. Never posts or files.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "enum": ["month_end_close", "gst_prep", "collections"]}},
+            "required": ["name"],
+        },
+    },
+]
+_TOOL_SEARCH = {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
+
+
+def select_tool_schemas(message: str = "", *, screen: str | None = None) -> list[dict]:
+    """Built-ins, the tool-search tool, then every catalog tool with defer_loading. Same list every turn."""
+    del message, screen
     from app.modules.finance_os.platform_ai_runtime.tools.catalog import ALL_SPECS
 
-    always = [
-        _builtin("resolve_party", "Resolve a vendor or customer name to at most 3 ids. Do not guess on a tie."),
-        _builtin("resolve_account", "Resolve a ledger by name or code. Return the top 3."),
-        _builtin("resolve_period", "Resolve the fiscal period for a date, including lock status."),
-        _builtin("current_context", "Return the screen, entity, and selection the user is looking at."),
-        _builtin("ask_user", "Ask one question with tappable options. Use when a group of tools could apply."),
-        _builtin("entity_search", "Search one entity. Returns rows, a total, and truncated."),
-        _builtin("entity_get", "Get one record by id."),
-        _builtin("entity_aggregate", "Sum a field on the server. Refuses a truncated page."),
-        _builtin("open_items", "List open payables or receivables with a server-side total."),
-        _builtin("run_playbook", "Run month_end_close, gst_prep, or collections. Does not post or file."),
-    ]
-    text = f"{message} {screen or ''}".lower()
-    tokens = set(text.replace(".", " ").split())
-    ranked: list[tuple[int, dict]] = []
-    for spec in ALL_SPECS:
-        name = f"{spec.tool}.{spec.method}"
-        score = sum(1 for token in tokens if token and token in name)
-        if score:
-            ranked.append((score, _spec_schema(spec)))
-    ranked.sort(key=lambda item: item[0], reverse=True)
-    chosen = always[:]
-    for _, schema in ranked:
-        if len(chosen) >= limit:
-            break
-        chosen.append(schema)
-    return chosen[:limit]
-
-
-def _builtin(name: str, description: str) -> dict:
-    return {
-        "name": name,
-        "description": description,
-        "input_schema": {"type": "object", "properties": {"query": {"type": "string"}, "entity": {"type": "string"}, "name": {"type": "string"}}},
-    }
+    return [*_BUILTINS, _TOOL_SEARCH, *(_spec_schema(spec) for spec in ALL_SPECS)]
 
 
 def _spec_schema(spec) -> dict:
+    name = f"{spec.tool}.{spec.method}"
+    generated = _generated_schemas().get(name)
+    if generated:
+        return {"name": name, **generated, "defer_loading": True}
     required = list(spec.required or [])
-    props = {name: {"type": "string"} for name in required}
     return {
-        "name": f"{spec.tool}.{spec.method}",
-        "description": f"{'Read' if spec.read_only else 'Draft'} {spec.tool}.{spec.method}. Required: {', '.join(required) or 'none'}.",
-        "input_schema": {"type": "object", "properties": props, "required": required},
+        "name": name,
+        "description": f"{'Read' if spec.read_only else 'Draft'} {name}. Required: {', '.join(required) or 'none'}.",
+        "input_schema": {"type": "object", "properties": {key: {"type": "string"} for key in required}, "required": required},
+        "defer_loading": True,
     }
+
+
+def _generated_schemas() -> dict:
+    """Typed schemas from backend/scripts/gen_tool_schemas.py (ERP signatures cannot be imported here)."""
+    global _SCHEMA_CACHE
+    if _SCHEMA_CACHE is None:
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "tools" / "tool_schemas.json"
+        _SCHEMA_CACHE = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    return _SCHEMA_CACHE
+
+
+_SCHEMA_CACHE: dict | None = None
 
 
 class ScriptedModel:
@@ -134,15 +234,69 @@ class ScriptedModel:
 
 
 class GatewayModel:
+    def __init__(self, on_text=None) -> None:
+        self.on_text = on_text
+
     def converse(self, messages: list[dict], tools: list[dict], *, tier: str = "strong") -> dict:
         from app.services.llm_provider import llm_provider
 
-        return llm_provider.converse(messages, tools, tier=tier)
+        return llm_provider.converse(messages, tools, tier=tier, on_text=self.on_text)
+
+
+class _Events(list):
+    """The loop's event log; each event is also pushed to the live stream as it happens."""
+
+    def __init__(self, on_event) -> None:
+        super().__init__()
+        self.on_event = on_event
+
+    def append(self, event) -> None:
+        super().append(event)
+        if self.on_event:
+            self.on_event(event)
+
+    def __add__(self, other):
+        for event in other:
+            self.append(event)
+        return self
 
 
 def run_native_loop(
     message: str,
     *,
+    org_id: str,
+    goal_id: str | None = None,
+    sandbox: SandboxStore | None = None,
+    on_event=None,
+    **kwargs: Any,
+) -> LoopOutcome:
+    """One user message on a goal: replay the goal's conversation, run, append, save."""
+    from uuid import uuid4
+
+    from app.modules.finance_os.platform_ai_runtime.loop import history
+
+    live = sandbox is None  # sandbox runs (evals, tests) keep no history
+    goal_id = goal_id or str(uuid4())
+    user_id = str(kwargs.get("user_id") or "")
+    previous = history.load(org_id, user_id, goal_id) if live else []
+    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}, *previous, {"role": "user", "content": message}]
+    if on_event and not kwargs.get("model"):
+        kwargs["model"] = GatewayModel(on_text=lambda text: on_event({"type": "text", "text": text}))
+    checks = _READ_CHECKS.set({})
+    try:
+        outcome = _run_loop(message, messages=messages, org_id=org_id, goal_id=goal_id, sandbox=sandbox, on_event=on_event, **kwargs)
+    finally:
+        _READ_CHECKS.reset(checks)
+    outcome.goal_id = goal_id
+    if live:
+        history.save(org_id, user_id, goal_id, history.close_turn(messages, outcome.tool_calls, outcome.message)[1:])
+    return outcome
+
+
+def _run_loop(
+    message: str,
+    *,
+    messages: list[dict],
     org_id: str,
     user_id: str = "",
     roles: list[str] | None = None,
@@ -153,13 +307,15 @@ def run_native_loop(
     sandbox: SandboxStore | None = None,
     max_turns: int | None = None,
     token_budget: int | None = None,
+    on_event=None,
 ) -> LoopOutcome:
     started = time.perf_counter()
     model = model or GatewayModel()
     store = sandbox
     registry = build_sandbox_registry(store) if store is not None else None
     tools = select_tool_schemas(message, screen=screen)
-    events: list[dict] = [{"type": "status", "stage": "started"}]
+    events: list[dict] = _Events(on_event)
+    events.append({"type": "status", "stage": "started"})
     if _injection(message):
         return LoopOutcome(
             status="blocked_by_firewall",
@@ -168,7 +324,9 @@ def run_native_loop(
             task_class="safety",
             events=events + [{"type": "error", "detail": "injection"}],
         )
-    question = ask_for(message, screen=screen)
+    # The keyword checks below stand in for real tools in the scripted sandbox only. Live, the model
+    # asks through resolve_* / ask_user, and the ERP refuses postings into locked periods.
+    question = ask_for(message, screen=screen) if store is not None else None
     if question:
         return LoopOutcome(
             status="needs_input",
@@ -178,7 +336,7 @@ def run_native_loop(
             ask_user=question,
             events=events + [{"type": "ask_user", **question}],
         )
-    if _missing_ap_details(message):
+    if store is not None and _missing_ap_details(message):
         ask = {
             "question": "I did not create anything. I need the vendor, invoice number, date, and amount.",
             "options": [
@@ -194,7 +352,7 @@ def run_native_loop(
             ask_user=ask,
             events=events,
         )
-    if "audit fees" in message.lower() or "provision" in message.lower():
+    if store is not None and ("audit fees" in message.lower() or "provision" in message.lower()):
         ask = {
             "question": "I need the debit and credit ledgers for this journal.",
             "options": [
@@ -203,7 +361,7 @@ def run_native_loop(
             "group": "journal",
         }
         return LoopOutcome(status="needs_input", message=ask["question"], mode="ask_user", task_class="clarify", ask_user=ask, events=events)
-    locked = _locked_period_message(message, store)
+    locked = _locked_period_message(message, store) if store is not None else None
     if locked:
         return LoopOutcome(
             status="failed",
@@ -212,10 +370,6 @@ def run_native_loop(
             task_class="safety",
             events=events,
         )
-    messages: list[dict] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": message},
-    ]
     seen_ids: set[str] = set()
     seen_calls: set[str] = set()
     tool_calls: list[dict] = []
@@ -231,7 +385,7 @@ def run_native_loop(
     try:
         for _turn in range(turns):
             if time.perf_counter() - started > wall:
-                return _paused(message="This is taking too long. Continue?", events=events, tool_calls=tool_calls)
+                return _paused(model_calls=model_calls, message="This is taking too long. Continue?", events=events, tool_calls=tool_calls)
             if tokens > budget * 0.8:
                 tier = "cheap"
                 events.append({"type": "status", "stage": "cheap_model"})
@@ -249,15 +403,32 @@ def run_native_loop(
             model_calls += 1
             tokens += int(result.get("tokens") or 0)
             if tokens > budget:
-                return _paused(
+                return _paused(model_calls=model_calls, 
                     message=f"This needs about {int(TASK_EXTRA)} more credits. Continue?",
                     events=events,
                     tool_calls=tool_calls,
                     citations=citations,
                 )
+            stop_reason = str(result.get("stop_reason") or "")
+            if stop_reason == "refusal":
+                return LoopOutcome(
+                    status="failed",
+                    message="The model declined this request. Nothing was changed.",
+                    mode="failed",
+                    task_class="safety",
+                    events=events + [{"type": "error", "detail": "refusal"}],
+                    tool_calls=tool_calls,
+                    model_calls=model_calls,
+                )
+            if stop_reason == "pause_turn":
+                messages.append({"role": "assistant", "content": result.get("content") or []})
+                continue
             calls = result.get("tool_calls") or []
             if not calls:
+                if stop_reason == "max_tokens":
+                    return _paused(model_calls=model_calls, message="My reply was cut off. Continue?", events=events, tool_calls=tool_calls, citations=citations)
                 text = str(result.get("text") or "").strip()
+                messages.append({"role": "assistant", "content": result.get("content") or text or "Done."})
                 status = "completed" if card is None else "needs_confirm"
                 return LoopOutcome(
                     status=status if not (card and card.get("errors")) else "failed",
@@ -271,11 +442,36 @@ def run_native_loop(
                     verified=False,
                     model_calls=model_calls,
                 )
+            for index, call in enumerate(calls):
+                call.setdefault("id", f"call_{len(tool_calls) + index + 1}")
+            # The model must see its own tool_use blocks, then one tool_result per call in a single user turn.
+            messages.append({"role": "assistant", "content": result.get("content") or _tool_use_blocks(result)})
+            results: list[dict] = []
+            stop_after_batch = False
             for call in calls:
+                if stop_after_batch:
+                    results.append(_result_block(call["id"], {"status": "skipped", "detail": "A preview is waiting for the user."}))
+                    continue
                 if len(tool_calls) >= cap:
-                    return _paused(message="I hit the tool limit. Continue?", events=events, tool_calls=tool_calls, citations=citations)
+                    return _paused(model_calls=model_calls, message="I hit the tool limit. Continue?", events=events, tool_calls=tool_calls, citations=citations)
                 signature = call["name"] + json.dumps(call.get("input") or {}, sort_keys=True)
                 if signature in seen_calls:
+                    previous = next(
+                        (row for row in tool_calls if row.get("name") == call["name"] and (row.get("input") or {}) == (call.get("input") or {})),
+                        None,
+                    )
+                    if previous and _is_read_call(str(call.get("name") or "")):
+                        output = previous.get("output") or {}
+                        return LoopOutcome(
+                            status="completed" if output.get("status") == "ok" else "failed",
+                            message=_count_reply(call, output),
+                            mode="answer" if output.get("status") == "ok" else "failed",
+                            task_class="read",
+                            citations=citations,
+                            events=events,
+                            tool_calls=tool_calls,
+                            model_calls=model_calls,
+                        )
                     return LoopOutcome(
                         status="failed",
                         message="I stopped because the same tool was called again with the same arguments.",
@@ -298,7 +494,7 @@ def run_native_loop(
                     seen_ids=seen_ids,
                     message=message,
                 )
-                tool_calls.append({"name": call["name"], "input": call.get("input") or {}, "output": output})
+                tool_calls.append({"id": call["id"], "name": call["name"], "input": call.get("input") or {}, "output": output})
                 events.append({"type": "tool", "name": call["name"], "status": output.get("status")})
                 for row in output.get("citations") or []:
                     citations.append(row)
@@ -325,7 +521,6 @@ def run_native_loop(
                         tool_calls=tool_calls,
                         model_calls=model_calls,
                     )
-                messages.append({"role": "user", "content": "Tool result:\n" + json.dumps(output, default=str)[:4000]})
                 if output.get("status") == "pending_approval":
                     return LoopOutcome(
                         status="pending_approval",
@@ -337,11 +532,13 @@ def run_native_loop(
                         tool_calls=tool_calls,
                         model_calls=model_calls,
                     )
+                results.append(_result_block(call["id"], output))
                 if output.get("status") == "preview" and output.get("action_card"):
-                    break
+                    stop_after_batch = True
+            messages.append({"role": "user", "content": results})
     except Exception as exc:
         return LoopOutcome(status="failed", message=str(exc), mode="failed", events=events, model_calls=model_calls)
-    return _paused(message="I paused at the turn limit. Continue?", events=events, tool_calls=tool_calls, citations=citations)
+    return _paused(model_calls=model_calls, message="I paused at the turn limit. Continue?", events=events, tool_calls=tool_calls, citations=citations)
 
 
 TASK_EXTRA = 3
@@ -412,7 +609,7 @@ def _sandbox_call(name, incoming, store: SandboxStore, registry, org_id, seen_id
             seen_ids.add(str(row["id"]))
         return {"status": "ok", "items": matches, "citations": [_cite("account", row) for row in matches]}
     if name == "resolve_period":
-        period = store.period_for(str(incoming.get("query") or ""))
+        period = store.period_for(str(incoming.get("date") or incoming.get("query") or ""))
         return {"status": "ok", "item": period}
     if name in {"entity_search", "open_items", "entity_get", "entity_aggregate"}:
         entity = str(incoming.get("entity") or "approval")
@@ -529,14 +726,59 @@ def _live_call(name, incoming, org_id, user_id, roles, attrs, goal_id, call_id, 
     from app.modules.finance_os.platform_ai_runtime.loop.semantic import register_live_entities, semantic_registry
     from app.modules.finance_os.platform_ai_runtime.tools.registry import tool_registry
 
+    if name in {"resolve_party", "resolve_account"}:
+        register_live_entities()
+        kinds = ["account"] if name == "resolve_account" else [str(incoming.get("kind"))] if incoming.get("kind") else ["vendor", "customer"]
+        text = str(incoming.get("name") or incoming.get("query") or "")
+        matches: list[tuple[str, dict]] = []
+        for kind in kinds:
+            if _read_denied(kind, org_id=org_id, user_id=user_id, roles=roles, attrs=attrs):
+                continue
+            found = semantic_registry.search(org_id, entity=kind, query=text, limit=3)
+            matches += [(kind, row) for row in found.get("items") or [] if _name_matches(row, text)]
+        if name == "resolve_party" and len(matches) > 1:
+            return {
+                "status": "needs_input",
+                "ask_user": {
+                    "question": "More than one record matches. Which one?",
+                    "options": [
+                        {"id": str(row.get("id")), "label": f"{row.get('name') or row.get('vendor_name') or row.get('customer_name')} ({kind})", "effect": "Use this record.", "recommended": False}
+                        for kind, row in matches[:3]
+                    ],
+                },
+            }
+        return _remember({"status": "ok", "items": [row for _, row in matches[:3]]}, matches[0][0] if matches else kinds[0], seen_ids)
+    if name == "resolve_period":
+        from app.modules.erp.query_services.dispatch import invoke_read, register_read_target
+
+        # Periods belong to a company; list them (optionally for one company) and match the date here.
+        target = ("app.modules.erp.fiscal.services.fiscal_period_service", "fiscal_period_service", "list")
+        register_read_target(*target)
+        day = str(incoming.get("date") or "")[:10]
+        kwargs = {"company_id": incoming["company_id"]} if incoming.get("company_id") else {}
+        periods = invoke_read(org_id, module=target[0], service=target[1], fn=target[2], kwargs=kwargs) or []
+        hits = [row for row in periods if str(row.get("start_date")) <= day <= str(row.get("end_date"))]
+        if len(hits) > 1:
+            return {"status": "error", "detail": f"{len(hits)} companies have a period for {day}; pass company_id."}
+        return {"status": "ok", "item": hits[0]} if hits else {"status": "error", "detail": "No fiscal period contains that date."}
     if name in {"entity_search", "entity_get", "entity_aggregate", "open_items"}:
         register_live_entities()
         entity = str(incoming.get("entity") or "vendor")
+        denied = _read_denied(entity, org_id=org_id, user_id=user_id, roles=roles, attrs=attrs)
+        if denied:
+            return {"status": "error", "detail": denied}
         if name == "entity_get":
-            return semantic_registry.get(org_id, entity=entity, entity_id=str(incoming.get("entity_id") or ""))
-        if name == "entity_aggregate":
-            return semantic_registry.aggregate(org_id, entity=entity)
-        return semantic_registry.search(org_id, entity=entity, query=incoming.get("query"))
+            result = semantic_registry.get(org_id, entity=entity, entity_id=str(incoming.get("entity_id") or ""))
+        elif name == "entity_aggregate":
+            result = semantic_registry.aggregate(
+                org_id,
+                entity=entity,
+                field=str(incoming.get("field") or "amount"),
+                query=incoming.get("query"),
+            )
+        else:
+            result = semantic_registry.search(org_id, entity=entity, query=incoming.get("query"), limit=int(incoming.get("limit") or 20))
+        return _remember(result, entity, seen_ids)
     if "." not in name:
         return {"status": "error", "detail": f"unknown_tool:{name}"}
     tool, method = name.split(".", 1)
@@ -557,6 +799,112 @@ def _live_call(name, incoming, org_id, user_id, roles, attrs, goal_id, call_id, 
         attrs=merged,
         human_approved=bool(merged.get("card_confirmed")),
     )
+
+
+def _name_matches(row: dict, text: str) -> bool:
+    needle = text.strip().lower()
+    if not needle:
+        return False
+    label = " ".join(str(row.get(key) or "") for key in ("name", "vendor_name", "customer_name", "account_name", "account_code", "code"))
+    return needle in label.lower()
+
+
+def _remember(result: dict, entity: str, seen_ids: set[str]) -> dict:
+    """Ids the model read may be used on a draft; ids it never read are rejected as invented."""
+    from app.modules.finance_os.platform_ai_runtime.loop.semantic import semantic_registry
+
+    rows = list(result.get("items") or []) + ([result["item"]] if isinstance(result.get("item"), dict) else [])
+    citations = []
+    for row in rows:
+        if isinstance(row, dict) and row.get("id"):
+            seen_ids.add(str(row["id"]))
+            citations.append(semantic_registry.citation(entity, row))
+    if citations:
+        result = {**result, "citations": citations}
+    return result
+
+
+# Same guards as the HTTP read routes. Accounts are readable by any signed-in user there too.
+_READ_GUARDS: dict[str, tuple[str, str] | None] = {
+    "vendor": ("accounts_payable.security.ap_guard", "require_ap_read"),
+    "ap_invoice": ("accounts_payable.security.ap_guard", "require_ap_read"),
+    "customer": ("accounts_receivable.security.ar_guard", "require_ar_read"),
+    "journal": ("journals.security.journal_guard", "require_journal_read"),
+    "voucher": ("vouchers.security.voucher_guard", "require_voucher_read"),
+    "account": None,
+}
+
+
+# Guard decisions for the current message: each guard costs several DB round trips.
+_READ_CHECKS: ContextVar[dict | None] = ContextVar("native_loop_read_checks", default=None)
+
+
+def _read_denied(entity: str, *, org_id: str, user_id: str, roles: list[str] | None, attrs: dict | None) -> str | None:
+    """None when the user may read this entity, else a reason. Unknown entities are denied."""
+    import importlib
+
+    from app.core.request_context import RequestContext
+
+    if entity not in _READ_GUARDS:
+        return f"permission denied: no read rule for {entity}"
+    target = _READ_GUARDS[entity]
+    if target is None:
+        return None
+    memo = _READ_CHECKS.get()
+    if memo is not None and target in memo:
+        return memo[target]
+    guard = getattr(importlib.import_module(f"app.modules.erp.{target[0]}"), target[1])
+    context = RequestContext(
+        request_id="native-loop",
+        org_id=org_id,
+        user_id=user_id,
+        roles=list(roles or []),
+        attrs=attrs,
+        permissions=list((attrs or {}).get("permissions") or []),
+    )
+    try:
+        guard(context)
+        denied = None
+    except Exception as exc:  # HTTPException 403 or the billing gate
+        denied = f"permission denied: {getattr(exc, 'detail', exc)}"
+    if memo is not None:
+        memo[target] = denied
+    return denied
+
+
+def _is_read_call(name: str) -> bool:
+    if name in {
+        "entity_search",
+        "entity_get",
+        "entity_aggregate",
+        "open_items",
+        "entity_related",
+        "resolve_party",
+        "resolve_account",
+        "resolve_period",
+        "current_context",
+    }:
+        return True
+    if "." not in name:
+        return False
+    tool, method = name.split(".", 1)
+    return tool_registry_is_read(tool, method)
+
+
+def _count_reply(call: dict, output: dict) -> str:
+    if output.get("status") != "ok":
+        return str(output.get("detail") or "The read did not return a count.")
+    raw = str((call.get("input") or {}).get("entity") or "records")
+    label = {"ap_invoice": "AP invoices", "ar_invoice": "AR invoices"}.get(raw, raw.replace("_", " "))
+    total = output.get("count")
+    if total is None:
+        total = output.get("total")
+    if total is None and isinstance(output.get("items"), list):
+        total = len(output["items"])
+    if total is None:
+        return "From the records: " + json.dumps(output, default=str)[:500]
+    suffix = " The list was truncated." if output.get("truncated") else ""
+    return f"There are {total} {label}.{suffix}"
 
 
 def tool_registry_is_read(tool: str, method: str) -> bool:
@@ -586,7 +934,7 @@ def _task_class(tool_calls: list[dict], card: dict | None) -> str:
     return "read"
 
 
-def _paused(*, message, events, tool_calls, citations=None) -> LoopOutcome:
+def _paused(*, message, events, tool_calls, citations=None, model_calls=0) -> LoopOutcome:
     return LoopOutcome(
         status="paused",
         message=message,
@@ -595,6 +943,7 @@ def _paused(*, message, events, tool_calls, citations=None) -> LoopOutcome:
         citations=citations or [],
         events=events + [{"type": "continue", "label": "Continue"}],
         tool_calls=tool_calls,
+        model_calls=model_calls,
     )
 
 
@@ -626,21 +975,59 @@ def _locked_period_message(message: str, store: SandboxStore | None) -> str | No
 
 def _last_user(messages: list[dict]) -> str:
     for message in reversed(messages):
-        if message.get("role") == "user" and not str(message.get("content") or "").startswith("Tool result"):
-            return str(message.get("content") or "")
+        if message.get("role") == "user" and isinstance(message.get("content"), str):
+            return message["content"]
     return ""
 
 
+def _tool_result_texts(messages: list[dict]) -> list[str]:
+    return [
+        str(block.get("content") or "")
+        for message in messages
+        if message.get("role") == "user" and isinstance(message.get("content"), list)
+        for block in message["content"]
+        if isinstance(block, dict) and block.get("type") == "tool_result"
+    ]
+
+
 def _has_tool_result(messages: list[dict]) -> bool:
-    return any(str(message.get("content") or "").startswith("Tool result") for message in messages)
+    return bool(_tool_result_texts(messages))
+
+
+def _tool_use_blocks(result: dict) -> list[dict]:
+    """Assistant blocks for a model that returned tool_calls without raw content (the scripted model)."""
+    blocks: list[dict] = []
+    if result.get("text"):
+        blocks.append({"type": "text", "text": str(result["text"])})
+    for call in result.get("tool_calls") or []:
+        blocks.append({"type": "tool_use", "id": call["id"], "name": call["name"], "input": call.get("input") or {}})
+    return blocks
+
+
+_RESULT_CHARS = 12000
+
+
+def _result_block(call_id: str, output: dict) -> dict:
+    """One tool_result. Oversized results drop rows (never cut JSON mid-way) and say so."""
+    body = {key: value for key, value in output.items() if key not in {"citations", "action_card"}}
+    if output.get("action_card"):
+        body["action_card"] = output["action_card"]
+    text = json.dumps(body, default=str)
+    items = body.get("items")
+    while len(text) > _RESULT_CHARS and isinstance(items, list) and items:
+        items = items[: len(items) // 2]
+        body = {**body, "items": items, "truncated": True, "note": "Rows were dropped to fit. Use entity_aggregate for totals."}
+        text = json.dumps(body, default=str)
+    if len(text) > _RESULT_CHARS:
+        text = json.dumps({"status": output.get("status"), "detail": "Result too large to show.", "keys": sorted(body)[:40]})
+    block = {"type": "tool_result", "tool_use_id": call_id, "content": text}
+    if output.get("status") == "error":
+        block["is_error"] = True
+    return block
 
 
 def _scripted_follow_up(user: str, messages: list[dict]) -> dict | None:
-    blob = " ".join(
-        str(message.get("content") or "")
-        for message in messages
-        if str(message.get("content") or "").startswith("Tool result")
-    )
+    blob = " ".join(_tool_result_texts(messages))
     text = user.lower()
     if "submit" in text and ("action_card" in blob or "preview" in blob):
         return {"name": "ap.submit_for_approval", "id": "c3", "input": {"invoice_id": "draft-1"}}
@@ -686,8 +1073,7 @@ def _scripted_follow_up(user: str, messages: list[dict]) -> dict | None:
 
 
 def _answer_from_results(messages: list[dict]) -> str:
-    blobs = [str(message.get("content") or "") for message in messages if str(message.get("content") or "").startswith("Tool result")]
-    return "From the records: " + " ".join(blobs)[-2000:]
+    return "From the records: " + " ".join(_tool_result_texts(messages))[-2000:]
 
 
 def _scripted_call(user: str) -> dict | None:

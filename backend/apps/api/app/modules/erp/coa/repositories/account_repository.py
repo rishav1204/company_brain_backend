@@ -19,6 +19,9 @@ class AccountRepository:
         currency_code: str,
         company_id: str | None = None,
     ) -> dict:
+        from app.services.request_memo import forget_prefix
+
+        forget_prefix(f"coa-list:{org_id}:")
         aid = str(uuid4())
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
@@ -52,6 +55,13 @@ class AccountRepository:
                 return dict(cur.fetchone() or {"id": aid})
 
     def get(self, org_id: str, *, account_id: str) -> dict | None:
+        from app.services.request_memo import remember
+
+        # validators read each line's account at create, approve and post: once per request is enough
+        row = remember(f"coa:{org_id}:{account_id}", lambda: self._get(org_id, account_id))
+        return dict(row) if row else None
+
+    def _get(self, org_id: str, account_id: str) -> dict | None:
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
@@ -78,7 +88,17 @@ class AccountRepository:
         limit: int = 200,
         all_companies: bool = False,
     ) -> list[dict]:
+        from app.services.request_memo import remember
+
         limit = max(1, min(int(limit or 200), 2000))
+        # account resolvers list the chart once per invoice line (133 times in one reconciliation scan)
+        rows = remember(
+            f"coa-list:{org_id}:{company_id}:{limit}:{all_companies}",
+            lambda: self._list(org_id, company_id=company_id, limit=limit, all_companies=all_companies),
+        )
+        return [dict(r) for r in rows]
+
+    def _list(self, org_id: str, *, company_id: str | None, limit: int, all_companies: bool) -> list[dict]:
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
@@ -115,6 +135,10 @@ class AccountRepository:
                 return [dict(r) for r in (cur.fetchall() or [])]
 
     def deactivate(self, org_id: str, *, account_id: str) -> dict:
+        from app.services.request_memo import forget, forget_prefix
+
+        forget(f"coa:{org_id}:{account_id}")
+        forget_prefix(f"coa-list:{org_id}:")
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:
@@ -131,6 +155,10 @@ class AccountRepository:
                 return dict(row) if row else {"id": account_id, "status": "not_found"}
 
     def update_name_and_parent(self, org_id: str, *, account_id: str, account_name: str, parent_account_id: str | None) -> dict:
+        from app.services.request_memo import forget, forget_prefix
+
+        forget(f"coa:{org_id}:{account_id}")
+        forget_prefix(f"coa-list:{org_id}:")
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:

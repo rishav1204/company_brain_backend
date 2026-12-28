@@ -114,6 +114,43 @@ class PlatformEventService:
         queue = route_for_envelope(bus_envelope)
         return envelope_model, bus_envelope, queue
 
+    @staticmethod
+    def _job_and_audit_with_conn(
+        conn, *, org_id: str, queue: str, event_id: str, event_type: str, source: str, bus_envelope: dict
+    ) -> bool:
+        """The queue-job row and the audit row in the event's transaction, behind one savepoint: either failing
+        must not lose the event. Returns True when the audit row was written; otherwise the caller writes it
+        after commit as before."""
+        from app.core.request_context import get_request_context
+        from app.modules.platform.governance.services.audit_service import audit_service
+
+        try:
+            ctx = get_request_context()
+            with conn.transaction():
+                queue_repository.create_job_with_conn(
+                    conn,
+                    org_id=org_id,
+                    queue_name=queue,
+                    job_type="event_publish",
+                    payload={"event_id": event_id, "event_type": event_type},
+                    event_id=event_id,
+                )
+                audit_service.record_event_with_conn(
+                    conn,
+                    org_id,
+                    actor_id=source,
+                    event_type=event_type,
+                    object_ref=f"event:{event_id}",
+                    payload_jsonb=bus_envelope,
+                    request_id=ctx.request_id,
+                    trace_id=ctx.trace_id,
+                    ip_address=ctx.ip_address,
+                    user_agent=ctx.user_agent,
+                )
+            return True
+        except Exception:
+            return False
+
     def _side_effects(
         self,
         *,
@@ -123,6 +160,7 @@ class PlatformEventService:
         source: str,
         bus_envelope: dict,
         dual_write: bool,
+        audited: bool = False,
     ) -> Any:
         """
         After outbox/log commit: optional legacy XADD, webhooks, realtime, audit.
@@ -148,6 +186,8 @@ class PlatformEventService:
             platform_realtime_bridge.push(org_id, event_type, bus_envelope)
         except Exception:
             pass
+        if audited:  # already written in the event's own transaction
+            return result
         try:
             audit_repo.create_log(
                 org_id=org_id,
@@ -311,6 +351,7 @@ class PlatformEventService:
         )
 
         dual_write = bool(getattr(settings, "event_outbox_dual_write", False))
+        audited = False
         with trace_event_processing(event_type, queue):
             if event_repository.schema_ready():
                 from app.services.db import get_db_conn, set_rls_org
@@ -347,30 +388,30 @@ class PlatformEventService:
                             ordering_key=envelope_model.ordering_key,
                             is_financial=bool(envelope_model.is_financial),
                         )
-                    conn.commit()
-
-            if queue_repository and event_repository.schema_ready():
-                try:
-                    queue_repository.create_job(
-                        org_id=org_id,
-                        queue_name=queue,
-                        job_type="event_publish",
-                        payload={"event_id": event_id, "event_type": event_type},
-                        event_id=event_id,
+                    audited = self._job_and_audit_with_conn(
+                        conn, org_id=org_id, queue=queue, event_id=event_id, event_type=event_type,
+                        source=source, bus_envelope=bus_envelope,
                     )
-                except Exception:
-                    pass
+                    conn.commit()
 
             # Wave 2: when outbox schema is ready, Redis XADD is worker-only by default.
             # Set EVENT_OUTBOX_DUAL_WRITE=true only for legacy low-latency dual-write.
-            result = self._side_effects(
-                org_id=org_id,
-                event_type=event_type,
-                event_id=event_id,
-                source=source,
-                bus_envelope=bus_envelope,
-                dual_write=dual_write,
-            )
+            from app.services.db import after_commit
+
+            def side_effects():
+                return self._side_effects(
+                    org_id=org_id,
+                    event_type=event_type,
+                    event_id=event_id,
+                    source=source,
+                    bus_envelope=bus_envelope,
+                    dual_write=dual_write,
+                    audited=audited,
+                )
+
+            # inside db.single_transaction: webhooks and live pushes wait for its commit, so a rolled-back
+            # unit never announces an event that was not saved
+            result = None if after_commit(side_effects) else side_effects()
 
         response = {
             "event_id": event_id,

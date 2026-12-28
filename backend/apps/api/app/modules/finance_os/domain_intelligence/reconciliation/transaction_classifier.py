@@ -9,6 +9,10 @@ def classify_narration(narration: str) -> str:
         return "bank_transfer"
     if "CHARGE" in text or "FEE" in text:
         return "bank_charge"
+    if "INTEREST" in text or "INT CREDIT" in text or "INT.CR" in text:
+        return "interest"
+    if any(w in text for w in ("POWER", "ELECTRICITY", "MSEDCL", "BESCOM", "WATER BILL", "UTILIT")):
+        return "utilities"
     if "GST" in text or "TAX" in text:
         return "tax"
     return "general"

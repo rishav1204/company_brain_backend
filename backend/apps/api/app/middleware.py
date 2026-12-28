@@ -27,6 +27,9 @@ _PUBLIC_PATHS = {
     f"{settings.api_prefix}/auth/mfa/verify",
     f"{settings.api_prefix}/auth/refresh",
     f"{settings.api_prefix}/auth/invite/accept",
+    # forgot-password runs signed out; without these the reset email could never be requested
+    f"{settings.api_prefix}/auth/password/reset/request",
+    f"{settings.api_prefix}/auth/password/reset/confirm",
 }
 
 _PUBLIC_PATH_PREFIXES = (
@@ -44,6 +47,8 @@ _PUBLIC_PATH_SUFFIXES = {
     "/auth/mfa/verify",
     "/auth/refresh",
     "/auth/invite/accept",
+    "/auth/password/reset/request",
+    "/auth/password/reset/confirm",
 }
 
 

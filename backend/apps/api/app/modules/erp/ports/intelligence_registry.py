@@ -142,6 +142,10 @@ class ReconciliationIntelligencePort(Protocol):
 
     def classify_narration(self, narration: str) -> str: ...
 
+    def suggest_accounts(
+        self, org_id: str, lines: list[dict], accounts: list[dict], past_postings: list[dict] | None = None
+    ) -> list[dict]: ...
+
     def detect_anomalies(
         self,
         *,

@@ -27,7 +27,7 @@ async def workflow_sse(request: Request, context=Depends(require_workflow_permis
     # Must stay async: a sync generator runs in the shared threadpool and, while no
     # events arrive, never returns control, so each closed tab would pin a thread forever.
     async def generate():
-        cursor = 0
+        cursor = await asyncio.to_thread(workflow_realtime_hub.latest, context.org_id)  # new events only
         while not await request.is_disconnected():
             events, cursor = await asyncio.to_thread(workflow_realtime_hub.since, context.org_id, cursor)
             for event in events:

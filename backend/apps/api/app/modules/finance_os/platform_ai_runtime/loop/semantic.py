@@ -8,6 +8,33 @@ from typing import Any, Callable
 EntityQuery = Callable[..., dict]
 
 
+_EXACT_STATUSES = {
+    "draft",
+    "pending_review",
+    "pending_approval",
+    "approved",
+    "partially_paid",
+    "paid",
+    "cancelled",
+}
+_PENDING_STATUSES = ("pending_review", "pending_approval")
+_OPEN_STATUSES = ("draft", "pending_review", "pending_approval", "approved", "partially_paid")
+
+
+def statuses_for_query(query: str | None) -> list[str] | None:
+    """Map a count question onto invoice statuses. Other text stays a name search."""
+    text = (query or "").strip().lower().replace(" ", "_")
+    if not text:
+        return None
+    if text in _EXACT_STATUSES:
+        return [text]
+    if "pending" in text:
+        return list(_PENDING_STATUSES)
+    if text in {"open", "unpaid", "outstanding"}:
+        return list(_OPEN_STATUSES)
+    return None
+
+
 def _rows(payload: dict | list | None) -> list[dict]:
     if payload is None:
         return []
@@ -49,12 +76,13 @@ class SemanticRegistry:
         cap = max(1, int(limit))
         total = int(raw.get("total")) if isinstance(raw, dict) and raw.get("total") is not None else len(rows)
         page = rows[:cap]
+        truncated = bool(raw.get("truncated")) if isinstance(raw, dict) else False
         return {
             "status": "ok",
             "entity": entity,
             "items": page,
             "total": total,
-            "truncated": total > len(page),
+            "truncated": truncated or total > len(page),
         }
 
     def get(self, org_id: str, *, entity: str, entity_id: str) -> dict:
@@ -83,6 +111,15 @@ class SemanticRegistry:
         found = self.search(org_id, entity=entity, query=query, limit=500)
         if found.get("status") != "ok":
             return found
+        if str(field or "").lower() in {"count", "total", "rows"}:
+            return {
+                "status": "ok",
+                "entity": entity,
+                "field": "count",
+                "count": found.get("total"),
+                "total": found.get("total"),
+                "truncated": bool(found.get("truncated")),
+            }
         total_amount = 0.0
         for row in found["items"]:
             total_amount += float(row.get(field) or row.get("total_amount") or row.get("outstanding") or 0)
@@ -228,11 +265,29 @@ def _invoke(module: str, service: str, fn: str, org_id: str, kwargs: dict) -> An
 
 def _live_query(module: str, service: str, fn: str):
     def query(org_id: str, *, query: str | None = None, limit: int = 20, **kwargs) -> dict:
+        cap = max(1, int(limit))
+        statuses = statuses_for_query(query)
         try:
-            result = _invoke(module, service, fn, org_id, kwargs)
+            if statuses:
+                rows: list[dict] = []
+                seen: set[str] = set()
+                hit_cap = False
+                for status in statuses:
+                    batch = _rows(_invoke(module, service, fn, org_id, {**kwargs, "status": status, "limit": cap}))
+                    if len(batch) >= cap:
+                        hit_cap = True
+                    for row in batch:
+                        key = str(row.get("id") or "")
+                        if key and key in seen:
+                            continue
+                        if key:
+                            seen.add(key)
+                        rows.append(row)
+                return {"items": rows[:cap], "total": len(rows), "truncated": hit_cap or len(rows) > cap}
+            result = _invoke(module, service, fn, org_id, {**kwargs, "limit": cap})
             rows = _rows(result)
         except Exception as exc:
-            return {"items": [], "total": 0, "detail": str(exc)[:200]}
+            return {"items": [], "total": 0, "truncated": False, "detail": str(exc)[:200]}
         if query:
             needle = str(query).lower()
             matched = [
@@ -241,8 +296,7 @@ def _live_query(module: str, service: str, fn: str):
             ]
             if matched:
                 rows = matched
-        cap = max(1, int(limit))
-        return {"items": rows[:cap], "total": len(rows)}
+        return {"items": rows[:cap], "total": len(rows), "truncated": len(rows) > cap}
 
     return query
 

@@ -11,6 +11,17 @@ if str(SCRIPT_DIR) not in sys.path:
 from migration_utils import applied_versions, checksum, ensure_schema_migrations, is_seed_migration_skipped_in_prod, plan_migrations
 
 
+def _standard_roles():
+    """The role rules from the API code, loaded by path so the runner does not import the app's packages."""
+    import importlib.util
+
+    path = SCRIPT_DIR.parent / "apps" / "api" / "app" / "modules" / "core" / "iam" / "services" / "standard_roles.py"
+    spec = importlib.util.spec_from_file_location("flora_standard_roles", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def run(dsn: str, migrations_dir: str, dry_run: bool = False) -> int:
     path = pathlib.Path(migrations_dir)
     files = sorted(path.glob("*.sql"))
@@ -42,8 +53,11 @@ def run(dsn: str, migrations_dir: str, dry_run: bool = False) -> int:
                     """,
                     (version, checksum(sql)),
                 )
+            granted = _standard_roles().grant_new_permissions(cur)
         conn.commit()
     print(f"Applied {len(pending)} migration(s); total tracked: {len(files)}.")
+    if granted:
+        print(f"Granted {granted} new permission(s) to the standard roles.")
     return 0
 
 

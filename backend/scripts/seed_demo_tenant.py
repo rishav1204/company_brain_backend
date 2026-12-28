@@ -39,6 +39,8 @@ import psycopg
 from argon2 import PasswordHasher
 from psycopg.types.json import Json
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "api"))  # standard roles live in the app
+
 # ---------------------------------------------------------------------------
 # Fixed IDs (RFC4122-looking, stable across re-runs)
 # ---------------------------------------------------------------------------
@@ -241,55 +243,10 @@ def seed_org_and_company(cur) -> None:
 
 def seed_roles_and_users(cur, password: str) -> None:
     _set_org(cur, ORG_ID)
-    role_defs = [
-        ("tenant_admin", "Full tenant administrator", True, {"max_approve_amount": None}),
-        ("cfo", "Chief Financial Officer", True, {"max_approve_amount": None, "mfa_required": True}),
-        ("controller", "Financial controller", True, {"max_approve_amount": None}),
-        ("ap_manager", "Accounts payable manager", True, {"max_approve_amount": 1000000}),
-        ("ap_executive", "Accounts payable executive", True, {"max_approve_amount": 500000}),
-        ("ap_preparer", "AP preparer", True, {"max_approve_amount": 0, "disallowed_actions": ["approve_payment"]}),
-        ("ar_manager", "Accounts receivable manager", True, {}),
-        ("auditor", "Read-only auditor", True, {"read_only": True}),
-        ("analyst", "Finance analyst", True, {"max_approve_amount": 0}),
-        ("governance_admin", "Governance and payroll access", True, {}),
-    ]
-    for name, desc, system, policy in role_defs:
-        cur.execute(
-            """
-            INSERT INTO core.roles (id, org_id, name, description, system_role, policy_context)
-            VALUES (%s::uuid, %s::uuid, %s, %s, %s, %s::jsonb)
-            ON CONFLICT (id) DO UPDATE SET
-              description = EXCLUDED.description,
-              policy_context = EXCLUDED.policy_context
-            """,
-            (ROLE_IDS[name], ORG_ID, name, desc, system, json.dumps(policy)),
-        )
+    from app.modules.core.iam.services.standard_roles import create_standard_roles
 
-    # Broad permissions for admin-like roles
-    cur.execute(
-        """
-        INSERT INTO core.role_permissions (role_id, permission_id)
-        SELECT r.id, p.id
-        FROM core.roles r
-        CROSS JOIN core.permissions p
-        WHERE r.org_id = %s::uuid
-          AND r.name IN ('tenant_admin', 'cfo', 'controller')
-        ON CONFLICT DO NOTHING
-        """,
-        (ORG_ID,),
-    )
-    # AP manager subset (best-effort by key; ignore missing keys)
-    cur.execute(
-        """
-        INSERT INTO core.role_permissions (role_id, permission_id)
-        SELECT r.id, p.id
-        FROM core.roles r
-        JOIN core.permissions p ON TRUE
-        WHERE r.org_id = %s::uuid AND r.name IN ('ap_manager', 'ap_executive', 'ar_manager', 'analyst')
-        ON CONFLICT DO NOTHING
-        """,
-        (ORG_ID,),
-    )
+    create_standard_roles(cur, ORG_ID, ROLE_IDS)
+    seed_role_permissions(cur)
 
     hasher = PasswordHasher()
     pwd_hash = hasher.hash(password)
@@ -347,6 +304,15 @@ def seed_roles_and_users(cur, password: str) -> None:
         """,
         (ORG_ID, AR_USER_ID, ROLE_IDS["ar_manager"], COMPANY_ID, BRANCH_ID),
     )
+
+
+# What each demo role may do. Analysts read; AP/AR staff work their own areas; finance leads get
+# everything except the platform-owner and ops permissions; platform.admin never goes to a customer role.
+def seed_role_permissions(cur) -> None:
+    """Replace the demo roles' grants with the standard rules (re-runnable; also removes old over-grants)."""
+    from app.modules.core.iam.services.standard_roles import apply_role_permissions
+
+    apply_role_permissions(cur, ORG_ID)
 
 
 def seed_coa(cur) -> None:
@@ -1423,7 +1389,8 @@ def seed(dsn: str, password: str) -> dict:
     today = date.today()
     summary: dict = {"org_id": ORG_ID, "company_id": COMPANY_ID}
 
-    with psycopg.connect(dsn, autocommit=True) as conn:
+    # One transaction: the journal balance trigger is deferred to commit, so lines must land together.
+    with psycopg.connect(dsn) as conn:
         with conn.cursor() as cur:
             seed_org_and_company(cur)
             seed_roles_and_users(cur, password)

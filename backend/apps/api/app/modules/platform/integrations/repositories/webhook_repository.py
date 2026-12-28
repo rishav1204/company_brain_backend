@@ -11,18 +11,9 @@ from app.services.db import get_db_conn, set_rls_org
 
 class WebhookRepository:
     def schema_ready(self) -> bool:
-        try:
-            with get_db_conn() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT 1 FROM information_schema.tables
-                        WHERE table_schema='integrations' AND table_name='webhook_subscriptions'
-                        """
-                    )
-                    return cur.fetchone() is not None
-        except Exception:
-            return False
+        from app.services.schema_registry import table_ready
+
+        return table_ready("integrations", "webhook_subscriptions")
 
     def create_subscription(
         self,
@@ -33,6 +24,9 @@ class WebhookRepository:
         secret_encrypted: str | None,
         event_types: list[str],
     ) -> dict:
+        from app.services.request_memo import forget
+
+        forget(f"webhook_subs:{org_id}:500")
         sub_id = str(uuid4())
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
@@ -68,6 +62,11 @@ class WebhookRepository:
                 return [dict(r) for r in (cur.fetchall() or [])]
 
     def list_subscriptions_with_secrets(self, org_id: str, limit: int = 500) -> list[dict]:
+        from app.services.request_memo import remember
+
+        return remember(f"webhook_subs:{org_id}:{limit}", lambda: self._list_subscriptions_with_secrets(org_id, limit))
+
+    def _list_subscriptions_with_secrets(self, org_id: str, limit: int) -> list[dict]:
         limit = clamp_limit(limit)
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
@@ -99,6 +98,9 @@ class WebhookRepository:
                 conn.commit()
 
     def deactivate(self, org_id: str, *, subscription_id: str) -> dict:
+        from app.services.request_memo import forget
+
+        forget(f"webhook_subs:{org_id}:500")
         with get_db_conn() as conn:
             set_rls_org(conn, org_id)
             with conn.cursor() as cur:

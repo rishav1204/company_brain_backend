@@ -13,7 +13,6 @@ from app.modules.finance_os.platform_ai_runtime.autonomy.organizational_learning
 from app.modules.finance_os.platform_ai_runtime.autonomy.recommendation_engine import autonomy_recommendation_engine
 from app.modules.finance_os.platform_ai_runtime.autonomy.self_optimization import self_optimization_engine
 from app.modules.finance_os.platform_ai_runtime.engine.execution_graph import ExecutionGraph
-from app.modules.finance_os.platform_ai_runtime.engine.goal_planner import GoalPlanner, _heuristic_plan
 from app.modules.finance_os.platform_ai_runtime.engine.observer import Observer
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import (
     GraphNodeSpec,
@@ -230,36 +229,10 @@ def test_recommendation_has_evidence_and_impact() -> None:
 # ── Heuristic prep plans ───────────────────────────────────────────────────
 
 
-def test_period_close_plan_is_long_running_prep() -> None:
-    graph, meta = _heuristic_plan("month-end close books checklist", WorldState(), prep_only=True)
-    assert len(graph.nodes) >= 8
-    assert meta.estimated_completion == "days"
-    assert any(n.parallel_group == "close_reads" for n in graph.nodes.values())
-    close = graph.nodes.get("step_9")
-    assert close and close.requires_approval
 
 
-def test_gst_prepare_plan_no_file() -> None:
-    graph, meta = _heuristic_plan("prepare GST return draft for filing", WorldState(), prep_only=True)
-    tools = {f"{n.tool}.{n.method}" for n in graph.nodes.values()}
-    assert not any("file" in t for t in tools)
-    assert meta.collaboration_message
 
 
-def test_goal_planner_finalize_attaches_envelope(monkeypatch) -> None:
-    monkeypatch.setattr("app.core.config.settings.m38_autonomy_enabled", True)
-    planner = GoalPlanner()
-    with patch("app.services.llm_provider.llm_provider.is_ready", return_value=False):
-        graph, meta = planner.plan(
-            "[PREP-ONLY] daily treasury review cash position",
-            world_state=WorldState(),
-            use_llm=False,
-            org_id="org-1",
-            prep_only=True,
-        )
-    assert meta.envelope is not None
-    assert meta.envelope.prep_only is True
-    assert meta.prep_only is True
 
 
 # ── Restart recovery integration with existing helper ──────────────────────

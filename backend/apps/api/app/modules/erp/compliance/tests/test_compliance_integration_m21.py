@@ -21,7 +21,7 @@ def _generate_open_period(service, org_id: str, *, attempts: int = 5) -> tuple[s
     for _ in range(attempts):
         period = f"{randint(2090, 2199)}-{randint(1, 12):02d}"
         result = service.generate_for_periods(org_id, periods=[period])
-        assert result["generated"] >= 1
+        assert result["generated"] + result["already_present"] >= 1
         items = [i for i in service.list(org_id) if i.get("return_period") == period]
         open_items = [i for i in items if str(i.get("status")) not in {"completed", "waived"}]
         if open_items:

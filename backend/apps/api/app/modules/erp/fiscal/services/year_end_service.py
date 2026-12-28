@@ -127,7 +127,7 @@ class YearEndService:
                 lines.append({"account_id": re_account, "debit_amount": 0, "credit_amount": abs(net), "description": "Retained earnings"})
             else:
                 lines.append({"account_id": re_account, "debit_amount": abs(net), "credit_amount": 0, "description": "Retained earnings"})
-            journal = journal_service.create(
+            journal = journal_service.create_draft(
                 org_id,
                 journal_type="adjustment",
                 posting_date=end_date[:10],
@@ -136,7 +136,7 @@ class YearEndService:
                 created_by=run_by,
                 idempotency_key=f"year-end:{fiscal_year_id}",
             )
-            jid = str(journal.get("id") or journal.get("journal_id") or "")
+            jid = str((journal.get("journal") or {}).get("id") or "")
             from app.modules.erp.journals.services.approval_service import approval_service
 
             approval_service.approve(org_id, journal_id=jid, approver_id=run_by, skip_maker_checker=True)

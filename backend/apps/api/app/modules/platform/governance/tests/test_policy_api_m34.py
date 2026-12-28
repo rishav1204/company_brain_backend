@@ -120,10 +120,12 @@ def test_payment_policy_engine_no_hardcoded_tiers() -> None:
 
 
 def test_reconciliation_route_policy_gate() -> None:
-    text = Path(__file__).resolve().parents[3].joinpath(
-        "erp", "reconciliation", "routes", "reconciliation_routes.py"
-    ).read_text(encoding="utf-8")
-    assert "reconciliation.override" in text
+    # the gate lives in approve_with_policy, shared by the single, batch and auto-post paths
+    erp = Path(__file__).resolve().parents[3].joinpath("erp", "reconciliation")
+    routes = erp.joinpath("routes", "reconciliation_routes.py").read_text(encoding="utf-8")
+    service = erp.joinpath("services", "adjustment_service.py").read_text(encoding="utf-8")
+    assert "approve_with_policy" in routes and "approve_and_post(" not in routes
+    assert "reconciliation.override" in service
 
 
 def test_agent_context_passes_org_id() -> None:

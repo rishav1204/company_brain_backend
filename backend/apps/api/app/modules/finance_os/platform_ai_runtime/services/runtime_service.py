@@ -3,7 +3,6 @@ from __future__ import annotations
 import time
 
 from app.modules.finance_os.platform_ai_runtime.engine.execution_graph import ExecutionGraph
-from app.modules.finance_os.platform_ai_runtime.engine.goal_planner import goal_planner
 from app.modules.finance_os.platform_ai_runtime.engine.observer import observer
 from app.modules.finance_os.platform_ai_runtime.engine.rollback_manager import rollback_manager
 from app.modules.finance_os.platform_ai_runtime.engine.compensation_engine import compensation_engine
@@ -14,9 +13,8 @@ from app.modules.finance_os.platform_ai_runtime.engine.failure_taxonomy import (
 )
 from app.modules.finance_os.platform_ai_runtime.engine.self_correction import self_correction
 from app.modules.finance_os.platform_ai_runtime.context.platform_context_engine import platform_context_engine
-from app.modules.finance_os.platform_ai_runtime.context.answer_synthesizer import answer_synthesizer
 from app.modules.finance_os.platform_ai_runtime.context.schemas.context_schema import PlatformContext
-from app.modules.finance_os.platform_ai_runtime.context.world_state_builder import build_world_state, enrich_world_state_from_context, refresh_after_step
+from app.modules.finance_os.platform_ai_runtime.context.world_state_builder import build_world_state, refresh_after_step
 from app.core.config import settings
 from app.modules.finance_os.platform_ai_runtime.repositories.goal_repository import goal_repository
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import (
@@ -82,6 +80,7 @@ class RuntimeService:
         human_approved: bool = False,
         selected_alternative_index: int | None = None,
         prep_only: bool | None = None,
+        on_event=None,
     ) -> CopilotChatResponse:
         from app.modules.finance_os.platform_ai_runtime.loop.usage import (
             apply_turn_charge,
@@ -101,9 +100,7 @@ class RuntimeService:
                 attrs=attrs,
                 world_state=world_state,
                 goal_id=goal_id,
-                human_approved=human_approved,
-                selected_alternative_index=selected_alternative_index,
-                prep_only=prep_only,
+                on_event=on_event,
             )
             credits = apply_turn_charge(response)
             return attach_usage(response, org_id, credits_used=credits)
@@ -118,9 +115,7 @@ class RuntimeService:
         attrs: dict | None,
         world_state: WorldState | None,
         goal_id: str | None,
-        human_approved: bool,
-        selected_alternative_index: int | None,
-        prep_only: bool | None = None,
+        on_event=None,
     ) -> CopilotChatResponse:
         chat_started = time.perf_counter()
         # Wave 4 — resolve world state from UI publish + persisted goal session
@@ -184,219 +179,17 @@ class RuntimeService:
                 progress_percent=0.0,
             )
 
-        if settings.m38_native_tool_loop:
-            return self._native_chat(
-                org_id,
-                message=message,
-                user_id=user_id,
-                roles=roles,
-                attrs=attrs,
-                world_state=ws,
-                goal_id=goal_id,
-            )
-
-        if goal_id and message.strip().lower() in {"continue", "/continue", "resume"} and not human_approved and selected_alternative_index is None:
-            goal = goal_repository.get_goal(org_id, goal_id)
-            if not goal:
-                raise ValueError("Goal not found")
-            latest = goal_repository.get_latest_run(org_id, goal_id)
-            if latest and latest.get("status") in {"pending_approval", "blocked", "running", "paused"}:
-                return self.resume_run(
-                    org_id,
-                    goal_id=goal_id,
-                    run_id=latest["id"],
-                    user_id=user_id,
-                    roles=roles,
-                    attrs={**(attrs or {}), "user_id": user_id},
-                    human_approved=False,
-                )
-
-        platform_ctx: PlatformContext | None = None
-        if settings.m38_context_engine_enabled:
-            with otel_span("m38.platform_context_engine.build", goal_id=goal_id or "", user_id=user_id):
-                platform_ctx = platform_context_engine.build(
-                    org_id,
-                    message=message,
-                    world_state=ws,
-                    goal_id=goal_id,
-                    user_id=user_id,
-                    roles=roles,
-                    attrs={**(attrs or {}), "user_id": user_id},
-                )
-            # Prefer engine-resolved world state (merged UI + session)
-            if platform_ctx is not None:
-                ws = platform_ctx.world_state
-            ws = enrich_world_state_from_context(ws, platform_ctx)
-
-        # AI-02: never plan mutates when entity clarification is required
-        if (
-            platform_ctx
-            and getattr(platform_ctx, "clarification_required", False)
-            and not human_approved
-            and selected_alternative_index is None
-        ):
-            prompt = getattr(platform_ctx, "clarification_prompt", None) or "Please clarify which entity you mean."
-            return CopilotChatResponse(
-                goal_id=goal_id or "",
-                goal_run_id="",
-                status="needs_clarification",
-                assistant_message=prompt,
-                mode="needs_clarification",
-                plan=PlanMetadata(
-                    reasoning="Entity resolution below confidence threshold — no auto-bind",
-                    confidence=0.0,
-                    confidence_band="manual",
-                    risk_level="low",
-                ),
-                approval_required=False,
-                progress_percent=0.0,
-                context_summary={
-                    "entity_resolution": (
-                        platform_ctx.entity_resolution.model_dump()
-                        if getattr(platform_ctx, "entity_resolution", None)
-                        else None
-                    ),
-                    "intent": platform_ctx.intent.intent if platform_ctx.intent else None,
-                },
-            )
-
-        if (
-            platform_ctx
-            and settings.m38_read_answer_mode
-            and platform_ctx.intent.intent in {"read", "analysis"}
-            and not human_approved
-            and selected_alternative_index is None
-        ):
-            return self._answer_read(
-                org_id,
-                message=message,
-                user_id=user_id,
-                world_state=ws,
-                platform_ctx=platform_ctx,
-                goal_id=goal_id,
-            )
-
-        if (
-            platform_ctx
-            and platform_ctx.intent.intent == "mixed"
-            and settings.m38_read_answer_mode
-            and not human_approved
-        ):
-            answer_out = answer_synthesizer.synthesize(org_id, platform_ctx, message)
-            mixed_prefix = answer_out.get("answer", "") + "\n\n---\nProposed actions:\n"
-        else:
-            mixed_prefix = None
-
-        # AI-04: notify planner of incomplete retrieval via message note (planner decides)
-        if platform_ctx and getattr(platform_ctx, "retrieval_complete", True) is False and getattr(platform_ctx, "retrieval_failures", None):
-            fail_note = f"\n[retrieval_incomplete failures={len(platform_ctx.retrieval_failures)}]"
-            message = f"{message}{fail_note}"
-            if mixed_prefix:
-                mixed_prefix = f"{mixed_prefix}{fail_note}"
-            log_event(
-                "m38.planner.retrieval_incomplete",
-                org_id=org_id,
-                goal_id=goal_id or "",
-                failure_count=len(platform_ctx.retrieval_failures),
-            )
-
-        title = message.strip()[:200]
-        skip_retrieval = bool(platform_ctx and platform_ctx.summaries)
-        # Wave 5: prep_only from API, attrs, or message marker
-        effective_prep = bool(
-            prep_only
-            or (attrs or {}).get("prep_only")
-            or "[prep-only]" in message.lower()
-            or getattr(settings, "m38_default_prep_only", False)
-        )
-        graph, plan_meta = goal_planner.plan(
-            message,
-            world_state=ws,
-            platform_context=platform_ctx,
-            skip_retrieval_steps=skip_retrieval,
-            org_id=org_id,
-            user_id=user_id,
-            prep_only=effective_prep,
-            goal_id=goal_id,
-        )
-
-        goal_type = str((attrs or {}).get("goal_type") or "user")
-        if goal_id:
-            goal = goal_repository.get_goal(org_id, goal_id)
-            if not goal:
-                raise ValueError("Goal not found")
-        else:
-            goal = goal_repository.create_goal(
-                org_id,
-                title=title,
-                description=message,
-                trigger_type=str((attrs or {}).get("trigger_type") or "chat"),
-                world_state=ws.model_dump(),
-                plan_metadata=plan_meta.model_dump(),
-                created_by=user_id,
-                goal_type=goal_type,
-                trigger_config={
-                    "template_key": (attrs or {}).get("template_key"),
-                    "prep_only": effective_prep,
-                    "horizon": (attrs or {}).get("horizon"),
-                },
-            )
-            goal_id = str(goal["id"])
-
-        if platform_ctx and goal_id:
-            try:
-                platform_context_engine.persist_turn(org_id, goal_id, platform_ctx)
-            except Exception as exc:
-                log_event("m38.context.persist_failed", org_id=org_id, goal_id=goal_id, detail=str(exc))
-
-        run = goal_repository.create_run(
+        return self._native_chat(
             org_id,
-            goal_id=goal_id,
-            metadata={
-                "message": message,
-                "checkpoint": "planned",
-                "cursor": 0,
-                "prep_only": effective_prep,
-                "estimated_completion": plan_meta.estimated_completion,
-            },
-            confidence_score=float(plan_meta.confidence),
-            risk_level=plan_meta.risk_level,
-        )
-        run_id = str(run["id"])
-        goal_repository.save_graph(
-            org_id,
-            goal_run_id=run_id,
-            graph=graph.to_dict(),
-            reasoning=plan_meta.reasoning,
-            rollback_strategy=plan_meta.rollback_strategy,
-        )
-
-        if selected_alternative_index is not None:
-            return self.apply_alternative(
-                org_id,
-                goal_id=goal_id,
-                run_id=run_id,
-                alternative_index=selected_alternative_index,
-                user_id=user_id,
-                roles=roles,
-                attrs={**(attrs or {}), "user_id": user_id},
-            )
-
-        return self._execute_loop(
-            org_id,
-            goal_id=goal_id,
-            run_id=run_id,
-            graph=graph,
-            plan_meta=plan_meta,
-            world_state=ws,
+            message=message,
             user_id=user_id,
             roles=roles,
-            attrs={**(attrs or {}), "user_id": user_id, "prep_only": effective_prep},
-            human_approved=human_approved,
-            assistant_prefix=mixed_prefix or f"Plan for: {title}",
-            platform_ctx=platform_ctx,
-            prep_only=effective_prep,
+            attrs=attrs,
+            world_state=ws,
+            goal_id=goal_id,
+            on_event=on_event,
         )
+
     def _native_chat(
         self,
         org_id: str,
@@ -407,6 +200,7 @@ class RuntimeService:
         attrs: dict | None,
         world_state: WorldState | None,
         goal_id: str | None,
+        on_event=None,
     ) -> CopilotChatResponse:
         from app.modules.finance_os.platform_ai_runtime.loop.native_loop import run_native_loop
         from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import Citation, CopilotUsage
@@ -422,10 +216,11 @@ class RuntimeService:
             attrs=attrs,
             goal_id=goal_id,
             screen=screen,
+            on_event=on_event,
         )
         citations = [Citation(**row) for row in outcome.citations if row.get("entity_id")]
         return CopilotChatResponse(
-            goal_id=goal_id or "",
+            goal_id=outcome.goal_id or goal_id or "",
             goal_run_id="",
             status=outcome.status,
             assistant_message=outcome.message,
@@ -440,71 +235,6 @@ class RuntimeService:
             usage=CopilotUsage(task_class=outcome.task_class, credits_used=0),
         )
 
-
-    def _answer_read(
-        self,
-        org_id: str,
-        *,
-        message: str,
-        user_id: str,
-        world_state: WorldState,
-        platform_ctx: PlatformContext,
-        goal_id: str | None,
-    ) -> CopilotChatResponse:
-        with otel_span("m38.answer_synthesizer", intent=platform_ctx.intent.intent):
-            answer_out = answer_synthesizer.synthesize(org_id, platform_ctx, message)
-        title = message.strip()[:200]
-
-        if goal_id:
-            goal = goal_repository.get_goal(org_id, goal_id)
-            if not goal:
-                raise ValueError("Goal not found")
-        else:
-            goal = goal_repository.create_goal(
-                org_id,
-                title=title,
-                description=message,
-                trigger_type="chat",
-                world_state=world_state.model_dump(),
-                plan_metadata={"reasoning": "read-only answer", "confidence": 85.0},
-                created_by=user_id,
-            )
-            goal_id = str(goal["id"])
-
-        run = goal_repository.create_run(
-            org_id,
-            goal_id=goal_id,
-            metadata={"message": message, "mode": "answer"},
-            confidence_score=85.0,
-            risk_level="low",
-        )
-        run_id = str(run["id"])
-        goal_repository.update_goal_status(org_id, goal_id, status="completed")
-        goal_repository.update_run(org_id, run_id, status="completed", metadata={"mode": "answer"})
-        platform_context_engine.persist_turn(org_id, goal_id, platform_ctx)
-
-        return CopilotChatResponse(
-            goal_id=goal_id,
-            goal_run_id=run_id,
-            status="completed",
-            assistant_message=str(answer_out.get("answer") or ""),
-            mode="answer",
-            plan=PlanMetadata(
-                reasoning="Answer synthesized from Platform Context Engine",
-                confidence=85.0,
-                confidence_band=str(answer_out.get("confidence_band") or "review"),
-                risk_level="low",
-            ),
-            approval_required=False,
-            progress_percent=100.0,
-            sources=answer_out.get("sources") or {},
-            context_summary={
-                "summaries": list(platform_ctx.summaries.keys()),
-                "intent": platform_ctx.intent.intent,
-                "facts": answer_out.get("facts") or [],
-                "data_gaps": answer_out.get("data_gaps") or [],
-            },
-        )
 
     def resume_run(
         self,

@@ -26,6 +26,11 @@ def tier_for(spec) -> str:
     method = str(getattr(spec, "method", "") or "").lower()
     if method in _COMMIT_METHODS or method.startswith("submit"):
         return "T2"
+    # The spec's own security metadata also marks commits, so a new method name cannot slip through as a draft.
+    if str(getattr(spec, "mutation_type", "") or "") in {"submit", "execute"}:
+        return "T2"
+    if str(getattr(spec, "rollback_policy", "") or "") == "irreversible":
+        return "T2"
     return "T1"
 
 

@@ -10,6 +10,9 @@ class EventStreamDispatcher:
         payload = {**event, "channel": normalized}
         workflow_realtime_hub.publish(org_id, payload)
 
+    def latest(self, org_id: str) -> int:
+        return workflow_realtime_hub.latest(org_id)
+
     def since(self, org_id: str, cursor: int = 0, *, channel: str | None = None) -> tuple[list[dict], int]:
         events, next_cursor = workflow_realtime_hub.since(org_id, cursor)
         return channel_manager.filter_events(events, channel), next_cursor

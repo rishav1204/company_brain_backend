@@ -17,14 +17,17 @@ _DEFAULT_ALIASES_OPENAI: dict[str, str] = {
     "vision": "gpt-4.1",
 }
 
-# Default alias → model id when LLM_PROVIDER=anthropic (Haiku for responses by default)
+# Default alias → model id when LLM_PROVIDER=anthropic
 _DEFAULT_ALIASES_ANTHROPIC: dict[str, str] = {
-    "cheap": "claude-3-5-haiku-latest",
-    "standard": "claude-3-5-haiku-latest",
-    "strong": "claude-3-5-haiku-latest",
+    "cheap": "claude-haiku-5-5",
+    "standard": "claude-opus-5-6",
+    "strong": "claude-opus-5-6",
     "embedding": "text-embedding-3-small",  # embeddings still via OpenAI when configured
-    "vision": "claude-3-5-haiku-latest",
+    "vision": "claude-opus-5-6",
 }
+
+# Retired Claude ids return 404; a configured one falls back to the default for its alias.
+_RETIRED_CLAUDE_PREFIXES = ("claude-3-", "claude-3.", "claude-2", "claude-instant")
 
 _DEFAULT_CLASS_TO_ALIAS: dict[str, str] = {
     ExecutionClass.NO_AI.value: "cheap",
@@ -45,16 +48,24 @@ _DEFAULT_PRICES: dict[str, dict[str, float]] = {
     "gpt-4.1": {"input": 2.0, "output": 8.0},
     "gpt-4.1-mini": {"input": 0.4, "output": 1.6},
     "text-embedding-3-small": {"input": 0.02, "output": 0.0},
-    "claude-3-5-haiku-latest": {"input": 0.8, "output": 4.0},
-    "claude-3-5-haiku-20241022": {"input": 0.8, "output": 4.0},
     "claude-haiku-4-5": {"input": 1.0, "output": 5.0},
-    "claude-3-5-sonnet-latest": {"input": 3.0, "output": 15.0},
-    "claude-sonnet-4-0": {"input": 3.0, "output": 15.0},
-    "claude-haiku-5-5": {"input": 1.0, "output": 5.0},
-    "claude-sonnet-5-5": {"input": 3.0, "output": 15.0},
-    "claude-opus-5-5": {"input": 15.0, "output": 75.0},
-    "default": {"input": 2.0, "output": 8.0},
+    "claude-sonnet-4-6": {"input": 3.0, "output": 15.0},
+    "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+    "claude-sonnet-5-5": {"input": 2.0, "output": 10.0},
+    "claude-sonnet-5-6": {"input": 2.0, "output": 10.0},
+    "claude-opus-5-5": {"input": 4.0, "output": 20.0},
+    "claude-opus-5-6": {"input": 4.0, "output": 20.0},
+    "claude-fable-5-2": {"input": 8.0, "output": 40.0},
+    "default": {"input": 4.0, "output": 20.0},
 }
+
+
+def _claude(value: str | None) -> str:
+    """A usable Claude model id from config, or "" for empty, non-Claude, or retired ids."""
+    model = (value or "").strip()
+    if not model.lower().startswith("claude") or model.lower().startswith(_RETIRED_CLAUDE_PREFIXES):
+        return ""
+    return model
 
 
 class ModelRouter:
@@ -65,38 +76,22 @@ class ModelRouter:
         provider = self.provider()
         if provider == "anthropic":
             aliases = dict(_DEFAULT_ALIASES_ANTHROPIC)
-            haiku = (
-                (getattr(settings, "ai_chat_model", None) or "").strip()
-                or (getattr(settings, "anthropic_model", None) or "").strip()
-                or aliases["standard"]
+            standard = _claude(getattr(settings, "ai_chat_model", None)) or _claude(
+                getattr(settings, "anthropic_model", None)
             )
-            aliases["standard"] = haiku
-            cheap = (
-                (getattr(settings, "anthropic_model_cheap", None) or "").strip()
-                or (getattr(settings, "ai_model_cheap", None) or "").strip()
+            aliases["standard"] = standard or aliases["standard"]
+            cheap = _claude(getattr(settings, "anthropic_model_cheap", None)) or _claude(
+                getattr(settings, "ai_model_cheap", None)
             )
-            # Ignore OpenAI-named cheap models when chat provider is Anthropic
-            if cheap and not cheap.lower().startswith("claude"):
-                cheap = ""
-            aliases["cheap"] = cheap or haiku
-            strong = (
-                (getattr(settings, "anthropic_model_strong", None) or "").strip()
-                or (getattr(settings, "ai_model_strong", None) or "").strip()
+            aliases["cheap"] = cheap or aliases["cheap"]
+            strong = _claude(getattr(settings, "anthropic_model_strong", None)) or _claude(
+                getattr(settings, "ai_model_strong", None)
             )
-            if strong and not strong.lower().startswith("claude"):
-                strong = ""
-            if getattr(settings, "m38_native_tool_loop", False):
-                aliases["cheap"] = cheap or "claude-haiku-5-5"
-                aliases["strong"] = strong or "claude-sonnet-5-5"
-                reasoning = (getattr(settings, "anthropic_model_reasoning", None) or "").strip()
-                if reasoning:
-                    aliases["reasoning"] = reasoning
-            else:
-                aliases["strong"] = strong or "claude-3-5-sonnet-latest"
-            vis = (getattr(settings, "ai_model_vision", None) or "").strip()
-            if vis and not vis.lower().startswith("claude"):
-                vis = ""
-            aliases["vision"] = vis or haiku
+            aliases["strong"] = strong or aliases["strong"]
+            reasoning = _claude(getattr(settings, "anthropic_model_reasoning", None))
+            if reasoning:
+                aliases["reasoning"] = reasoning
+            aliases["vision"] = _claude(getattr(settings, "ai_model_vision", None)) or aliases["vision"]
         else:
             aliases = dict(_DEFAULT_ALIASES_OPENAI)
             aliases["standard"] = (

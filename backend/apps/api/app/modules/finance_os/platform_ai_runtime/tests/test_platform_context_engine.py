@@ -12,8 +12,13 @@ from app.modules.finance_os.platform_ai_runtime.context.schemas.context_schema i
     PlatformContext,
     ResolvedEntity,
 )
-from app.modules.finance_os.platform_ai_runtime.engine.goal_planner import goal_planner
 from app.modules.finance_os.platform_ai_runtime.schemas.runtime_schema import WorldState, WorldStateScreen
+
+
+import pytest
+
+
+
 
 
 def test_intent_gst_read_question() -> None:
@@ -65,21 +70,6 @@ def test_context_compressor_token_budget() -> None:
     assert compressed.summaries
 
 
-def test_goal_planner_skips_retrieval_with_platform_context() -> None:
-    pctx = PlatformContext(
-        intent=IntentResult(intent="action"),
-        world_state=WorldState(),
-        summaries={"memory": "preloaded context"},
-    )
-    graph, meta = goal_planner.plan(
-        "Do something custom",
-        use_llm=False,
-        platform_context=pctx,
-        skip_retrieval_steps=True,
-    )
-    tools = {(n.tool, n.method) for n in graph.nodes.values()}
-    assert ("memory", "search") not in tools
-    assert "pre-loaded" in meta.reasoning.lower() or graph.nodes == {}
 
 
 @patch("app.modules.finance_os.platform_ai_runtime.context.retrieval_orchestrator.retrieval_orchestrator.fetch")
@@ -106,40 +96,3 @@ def test_platform_context_engine_build(mock_wm_load, mock_fetch) -> None:
     assert ctx.intent.intent in {"read", "analysis"}
 
 
-@patch("app.modules.finance_os.platform_ai_runtime.services.runtime_service.answer_synthesizer")
-@patch("app.modules.finance_os.platform_ai_runtime.services.runtime_service.platform_context_engine")
-@patch("app.modules.finance_os.platform_ai_runtime.services.runtime_service.goal_repository")
-def test_runtime_answer_read_path(mock_repo, mock_pce, mock_synth) -> None:
-    from app.modules.finance_os.platform_ai_runtime.services.runtime_service import RuntimeService
-
-    mock_pce.build.return_value = PlatformContext(
-        intent=IntentResult(intent="read"),
-        world_state=WorldState(),
-        summaries={"ap": "Total outstanding: 42L"},
-    )
-    mock_synth.synthesize.return_value = {
-        "answer": "Top delayed vendor is ABC Traders.",
-        "sources": {},
-        "confidence_band": "review",
-    }
-    mock_repo.create_goal.return_value = {"id": "goal-1"}
-    mock_repo.create_run.return_value = {"id": "run-1"}
-
-    svc = RuntimeService()
-    with patch("app.modules.finance_os.platform_ai_runtime.services.runtime_service.settings") as mock_settings:
-        mock_settings.m38_context_engine_enabled = True
-        mock_settings.m38_read_answer_mode = True
-        mock_settings.m38_native_tool_loop = False
-        resp = svc._chat_inner(
-            "11111111-1111-4111-8111-111111111111",
-            message="Which vendors are paid late?",
-            user_id="u1",
-            roles=["ap.read"],
-            attrs={},
-            world_state=WorldState(),
-            goal_id=None,
-            human_approved=False,
-            selected_alternative_index=None,
-        )
-    assert resp.mode == "answer"
-    assert "ABC" in resp.assistant_message

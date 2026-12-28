@@ -31,7 +31,7 @@ READ_SPECS: list[ToolSpec] = [
     _r("inventory", "get_balance", "app.modules.erp.inventory.services.inventory_service", "inventory_service", "get_balance", required=("item_id", "warehouse_id")),
     _r("inventory", "list_items", "app.modules.erp.inventory.services.item_service", "item_service", "list"),
     _r("inventory", "get_item", "app.modules.erp.inventory.services.item_service", "item_service", "get", required=("item_id",)),
-    _r("inventory", "list_warehouses", "app.modules.erp.inventory.services.warehouse_service", "warehouse_service", "list"),
+    _r("inventory", "list_warehouses", "app.modules.erp.inventory.services.item_service", "warehouse_service", "list"),
     _r("inventory", "list_movements", "app.modules.erp.inventory.services.movement_service", "movement_service", "list_movements"),
     _r("inventory", "validate_close", "app.modules.erp.inventory.services.inventory_close_service", "inventory_close_service", "validate_period_close"),
     _r("inventory", "list_valuation_snapshots", "app.modules.erp.inventory.services.valuation_service", "valuation_service", "list_snapshots"),

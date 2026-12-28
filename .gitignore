@@ -1,6 +1,6 @@
 backend/apps/api/.env
 backend/apps/api/.venv/
-backend/apps/api/__pycache__/
-backend/apps/api/app/__pycache__/
-backend/apps/api/app/**/*.pyc
+# compiled Python, rebuilt on every run
+__pycache__/
+*.pyc
 backend/.run

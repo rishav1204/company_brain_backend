@@ -29,7 +29,7 @@ def emit_compliance_overdue(org_id: str, *, obligation_id: str, summary: str, tr
     )
 
 
-def emit_compliance_completed(org_id: str, *, obligation_id: str, compliance_code: str, return_period: str | None = None, trace_id: str | None = None) -> dict[str, Any]:
+def emit_compliance_completed(org_id: str, *, obligation_id: str | None, compliance_code: str, return_period: str | None = None, trace_id: str | None = None) -> dict[str, Any]:
     return platform_event_service.publish(
         event_type="compliance.completed",
         org_id=org_id,

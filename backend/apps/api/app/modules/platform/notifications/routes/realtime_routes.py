@@ -55,7 +55,8 @@ async def action_center_sse(
     metrics_store.incr_notification_realtime_connection()
 
     async def event_generator():
-        cursor = 0
+        # from now on: starting at 0 replayed the whole backlog as toasts on every page load
+        cursor = await asyncio.to_thread(event_stream_dispatcher.latest, context.org_id)
         while not await request.is_disconnected():
             events, cursor = await asyncio.to_thread(event_stream_dispatcher.since, context.org_id, cursor, channel=channel)
             sent = False

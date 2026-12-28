@@ -148,6 +148,10 @@ class ComplianceObligationRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
+                    WITH previous AS (  -- the same snapshot as the upsert, so this is the due date before it
+                      SELECT due_date FROM erp.compliance_obligations
+                      WHERE org_id = %s::uuid AND compliance_type_id = %s::uuid AND return_period = %s
+                    )
                     INSERT INTO erp.compliance_obligations (
                       id, org_id, compliance_type_id, title, due_date, return_period,
                       status, priority, assigned_to, metadata
@@ -156,9 +160,13 @@ class ComplianceObligationRepository:
                       due_date = EXCLUDED.due_date,
                       title = EXCLUDED.title,
                       updated_at = NOW()
-                    RETURNING id::text, title, due_date::text, return_period, status, priority
+                    RETURNING id::text, title, due_date::text, return_period, status, priority,
+                              (xmax = 0) AS inserted, (SELECT due_date::text FROM previous) AS previous_due_date
                     """,
                     (
+                        org_id,
+                        fields["compliance_type_id"],
+                        fields.get("return_period"),
                         oid,
                         org_id,
                         fields["compliance_type_id"],
@@ -388,6 +396,19 @@ class ComplianceReminderRepository:
                 )
                 row = cur.fetchone()
                 return dict(row) if row else {"id": rid, "reminder_date": reminder_date}
+
+    def delete_unsent(self, org_id: str, *, obligation_id: str) -> int:
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    DELETE FROM erp.compliance_reminders
+                    WHERE org_id = %s::uuid AND obligation_id = %s::uuid AND NOT notification_sent
+                    """,
+                    (org_id, obligation_id),
+                )
+                return cur.rowcount
 
     def list_due_today(self, org_id: str, *, today: str, limit: int = 200) -> list[dict]:
         limit = max(1, min(int(limit or 200), 500))

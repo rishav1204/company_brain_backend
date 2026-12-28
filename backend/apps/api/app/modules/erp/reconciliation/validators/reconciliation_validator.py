@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 def validate_adjustment(*, adjustment_type: str, amount: float, expense_account_id: str | None, bank_account_id: str | None) -> None:
-    if adjustment_type not in {"bank_charge", "fx_difference", "rounding"}:
+    if adjustment_type not in {"bank_charge", "fx_difference", "rounding", "payroll", "utilities", "interest", "other"}:
         raise ValueError("Invalid adjustment type")
     if amount <= 0:
         raise ValueError("Adjustment amount must be positive")

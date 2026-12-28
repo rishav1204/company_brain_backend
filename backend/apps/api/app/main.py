@@ -60,6 +60,7 @@ from app.api.routes import (
     decisions_memory,
     graph,
     ingestion,
+    job_schedules,
     memory_admin,
     observability,
     ops,
@@ -149,6 +150,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Org-Id", "X-Request-Id", "X-Idempotency-Key"],
 )
+from app.services.request_memo import RequestMemoMiddleware  # noqa: E402
+
+app.add_middleware(RequestMemoMiddleware)  # outermost: every middleware and route shares one memo per request
 
 app.include_router(auth.router, prefix=settings.api_prefix)  # legacy/compat auth surface + dual with iam_router
 app.include_router(iam_router, prefix=settings.api_prefix)
@@ -215,6 +219,7 @@ app.include_router(retrieval_eval.router, prefix=settings.api_prefix)
 app.include_router(connectors.router, prefix=settings.api_prefix)
 app.include_router(ops.router, prefix=settings.api_prefix)
 app.include_router(platform_events.router, prefix=settings.api_prefix)
+app.include_router(job_schedules.router, prefix=settings.api_prefix)
 app.include_router(platform_webhooks.router, prefix=settings.api_prefix)
 app.include_router(training_eval.router, prefix=settings.api_prefix)
 

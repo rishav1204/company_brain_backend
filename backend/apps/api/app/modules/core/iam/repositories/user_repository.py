@@ -256,30 +256,28 @@ class UserRepository:
                 )
                 return cur.fetchone() is not None
 
-    def create_reset_token(self, user_id: str, token_hash: str, expires_at) -> None:
+    def issue_reset_token(self, email: str, token_hash: str, expires_at) -> dict[str, Any] | None:
+        """Store a reset token for the active user with this email (migration 097: works before sign-in)."""
         with get_db_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """
-                    INSERT INTO core.password_reset_tokens (user_id, token_hash, expires_at)
-                    VALUES (%s::uuid, %s, %s)
-                    """,
-                    (user_id, token_hash, expires_at),
+                    "SELECT user_id::text AS user_id, org_id::text AS org_id, email FROM core.issue_password_reset(%s, %s, %s)",
+                    (email, token_hash, expires_at),
                 )
+                row = cur.fetchone()
+            conn.commit()
+            return row
 
     def consume_reset_token(self, token_hash: str) -> dict[str, Any] | None:
         with get_db_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """
-                    UPDATE core.password_reset_tokens
-                    SET used_at = NOW()
-                    WHERE token_hash = %s AND used_at IS NULL AND expires_at > NOW()
-                    RETURNING user_id::text AS user_id
-                    """,
+                    "SELECT user_id::text AS user_id, org_id::text AS org_id FROM core.consume_password_reset(%s)",
                     (token_hash,),
                 )
-                return cur.fetchone()
+                row = cur.fetchone()
+            conn.commit()
+            return row
 
     def assign_role(
         self,

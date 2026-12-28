@@ -123,6 +123,13 @@ def _sse_bearer_from_header(request: Request) -> str | None:
     return f"Bearer {token}"
 
 
+def _licence_gate(request: Request, ctx: RequestContext) -> RequestContext:
+    from app.modules.platform.billing.services.licence_service import licence_service
+
+    licence_service.gate(request.method, request.url.path, ctx.org_id)
+    return ctx
+
+
 def build_request_context(
     request: Request,
     authorization: str | None = Header(default=None),
@@ -155,7 +162,7 @@ def build_request_context(
             )
             if header_request_id:
                 ctx.request_id = header_request_id
-            return ctx
+            return _licence_gate(request, ctx)
         if token.startswith("cbk_"):
             api_auth = authenticate_integration_api_key(token)
             if not api_auth:
@@ -179,7 +186,7 @@ def build_request_context(
             )
             if header_request_id:
                 ctx.request_id = header_request_id
-            return ctx
+            return _licence_gate(request, ctx)
         try:
             principal = decode_bearer_token(token)
         except InvalidTokenError as exc:
@@ -202,7 +209,7 @@ def build_request_context(
         ctx.company_id = _active_company_from_request(request)
         if header_request_id:
             ctx.request_id = header_request_id
-        return ctx
+        return _licence_gate(request, ctx)
 
     if settings.auth_mode == "bearer_only":
         raise HTTPException(status_code=401, detail="Bearer token required")
@@ -226,7 +233,7 @@ def build_request_context(
     )
     if header_request_id:
         ctx.request_id = header_request_id
-    return ctx
+    return _licence_gate(request, ctx)
 
 
 def require_api_scope(required_scope: str):

@@ -194,6 +194,22 @@ class BankTransactionRepository:
                     raise ValueError("Transaction not found")
                 return dict(row)
 
+    def count_by_status(self, org_id: str) -> dict[str, int]:
+        """Bank lines per reconciliation status, in one query."""
+        with get_db_conn() as conn:
+            set_rls_org(conn, org_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT reconciliation_status AS status, count(*) AS n
+                    FROM erp.bank_transactions
+                    WHERE org_id = %s::uuid
+                    GROUP BY reconciliation_status
+                    """,
+                    (org_id,),
+                )
+                return {str(r["status"]): int(r["n"]) for r in cur.fetchall() or []}
+
     def sum_by_account(self, org_id: str, *, bank_account_id: str, reconciled_only: bool = False) -> dict:
         where = "org_id = %s::uuid AND bank_account_id = %s::uuid"
         params: list = [org_id, bank_account_id]

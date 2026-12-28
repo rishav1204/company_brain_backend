@@ -209,7 +209,7 @@ class ArInvoiceRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id::text, customer_id::text, invoice_number, due_date::text,
+                    SELECT id::text, customer_id::text, invoice_number, due_date::text, status,
                            total_amount, paid_amount, metadata,
                            (total_amount - paid_amount) AS outstanding
                     FROM erp.ar_invoices

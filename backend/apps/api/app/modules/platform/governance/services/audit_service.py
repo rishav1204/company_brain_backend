@@ -26,6 +26,21 @@ def mask_sensitive_fields(payload: dict[str, Any]) -> dict[str, Any]:
     return masked
 
 
+def _legacy_states(payload: dict, ctx: dict) -> tuple[dict | None, dict | None]:
+    """Before/after state from explicit context, else from the payload's before/after or from/to."""
+    before_state = ctx.get("before_state")
+    after_state = ctx.get("after_state")
+    if before_state is None and isinstance(payload.get("before"), dict):
+        before_state = payload.get("before")
+    if after_state is None and isinstance(payload.get("after"), dict):
+        after_state = payload.get("after")
+    if before_state is None and "from" in payload:
+        before_state = {"status": payload.get("from")}
+    if after_state is None and "to" in payload:
+        after_state = {"status": payload.get("to")}
+    return before_state, after_state
+
+
 class AuditService:
     def schema_ready(self) -> bool:
         return governance_audit_repository.schema_ready()
@@ -99,16 +114,7 @@ class AuditService:
         payload_jsonb: dict,
         **ctx: Any,
     ) -> dict[str, Any]:
-        before_state = ctx.get("before_state")
-        after_state = ctx.get("after_state")
-        if before_state is None and isinstance(payload_jsonb.get("before"), dict):
-            before_state = payload_jsonb.get("before")
-        if after_state is None and isinstance(payload_jsonb.get("after"), dict):
-            after_state = payload_jsonb.get("after")
-        if before_state is None and "from" in payload_jsonb:
-            before_state = {"status": payload_jsonb.get("from")}
-        if after_state is None and "to" in payload_jsonb:
-            after_state = {"status": payload_jsonb.get("to")}
+        before_state, after_state = _legacy_states(payload_jsonb, ctx)
         skip_auto_audit()
         return self.record(
             org_id=org_id,
@@ -128,6 +134,40 @@ class AuditService:
             user_agent=ctx.get("user_agent"),
             source_service=ctx.get("source_service"),
         )
+
+    def record_event_with_conn(
+        self,
+        conn,
+        org_id: str,
+        *,
+        actor_id: str,
+        event_type: str,
+        object_ref: str,
+        payload_jsonb: dict,
+        **ctx: Any,
+    ) -> dict[str, Any]:
+        """The audit row for a published event, inside the event's own transaction (one commit instead of two).
+        Same validation, masking and before/after as record_legacy; no audit.log.created event."""
+        before_state, after_state = _legacy_states(payload_jsonb, ctx)
+        validate_audit_entry({"action": event_type, "object_ref": object_ref, "entity_type": None, "entity_id": None})
+        row = governance_audit_repository.append_with_conn(
+            conn,
+            org_id=org_id,
+            actor_type="system",
+            actor_id=actor_id,
+            event_type=event_type,
+            object_ref=object_ref,
+            payload_jsonb=mask_sensitive_fields(payload_jsonb or {}),
+            action=event_type,
+            before_state=before_state,
+            after_state=after_state,
+            request_id=ctx.get("request_id"),
+            trace_id=ctx.get("trace_id"),
+            ip_address=ctx.get("ip_address"),
+            user_agent=ctx.get("user_agent"),
+        )
+        metrics_store.incr_governance_audit()
+        return row
 
     def record_replay(
         self,

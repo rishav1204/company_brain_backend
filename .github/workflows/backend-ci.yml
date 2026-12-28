@@ -27,8 +27,10 @@ jobs:
         run: python ../../scripts/check_regulatory_hardcodes.py
       - name: Dependency security audit baseline
         run: python ../../scripts/security_audit.py
-      - name: Benchmark eval release gate
+      - name: Benchmark eval release gate (static labelled set; does not run the product)
         run: python ../../scripts/run_benchmark_eval.py --offline --output-path ../../eval-runs.json && python ../../scripts/eval_gate_check.py --eval-json-path ../../eval-runs.json
+      - name: Copilot eval gate (30 cases through the real tool loop, scripted model, no API calls)
+        run: python ../../eval/run_copilot_phase0.py && python ../../scripts/eval_gate_check.py --eval-json-path ../../eval/copilot_phase0_last_run.json
       - name: Architecture audit gate
         run: python ../../scripts/architecture_review_audit.py --fail-on-open
       - name: Implementation completeness audit gate

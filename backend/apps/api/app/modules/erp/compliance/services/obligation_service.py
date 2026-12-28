@@ -28,7 +28,7 @@ class ObligationService:
         self.ensure_rules(org_id)
         periods = periods or generation_periods()
         rules = compliance_rule_repository.list(org_id)
-        created = 0
+        created = existing = rescheduled = 0
         for rule in rules:
             for period in periods:
                 due = compute_due_date(
@@ -47,15 +47,23 @@ class ObligationService:
                     priority="medium",
                     metadata={"regulator": rule.get("regulator"), "source_module": (rule.get("metadata") or {}).get("source_module")},
                 )
+                from app.modules.erp.compliance.services.reminder_service import reminder_service
+
+                if item.get("inserted") is False:
+                    # Runs daily over the next months: an obligation that already exists is not "created" again.
+                    existing += 1
+                    if item.get("previous_due_date") and item["previous_due_date"] != due.isoformat():
+                        # the rule moved the date: unsent reminders for the old date would fire on the wrong days
+                        reminder_service.reschedule_for_obligation(org_id, obligation_id=item["id"], rule=rule, due_date=due)
+                        rescheduled += 1
+                    continue
                 created += 1
                 try:
                     emit_compliance_obligation_created(org_id, obligation_id=item["id"], compliance_code=str(rule.get("compliance_code")))
                 except Exception:
                     pass
-                from app.modules.erp.compliance.services.reminder_service import reminder_service
-
                 reminder_service.schedule_for_obligation(org_id, obligation_id=item["id"], rule=rule, due_date=due)
-        return {"generated": created, "periods": periods}
+        return {"generated": created, "already_present": existing, "rescheduled": rescheduled, "periods": periods}
 
     def list(
         self,
@@ -122,7 +130,8 @@ class ObligationService:
             self.generate_for_periods(org_id, periods=[return_period[:7]])
             count = compliance_obligation_repository.complete_by_type_period(org_id, compliance_code=compliance_code, return_period=return_period)
         if count > 0:
-            emit_compliance_completed(org_id, obligation_id="batch", compliance_code=compliance_code, return_period=return_period)
+            # several obligations at once: no single entity id ("batch" failed the uuid column after completing them)
+            emit_compliance_completed(org_id, obligation_id=None, compliance_code=compliance_code, return_period=return_period)
         return {"completed_count": count, "compliance_code": compliance_code, "return_period": return_period, "source_id": source_id}
 
     def waive(self, org_id: str, obligation_id: str, *, reason: str, actor_id: str | None = None) -> dict:

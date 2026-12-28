@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 
-from app.core.config import settings
 from app.modules.finance_os.platform_ai_runtime.context.schemas.context_schema import (
     IntentResult,
     ResolvedEntity,
@@ -388,8 +387,6 @@ class ContextPlanner:
         message: str,
         include_cross_module: bool = True,
     ) -> RetrievalPlan:
-        if getattr(settings, "m38_native_tool_loop", False):
-            return RetrievalPlan(query=message, plan_reason="native loop loads records through tools")
         intent_key = intent.intent if intent.intent in {"read", "analysis", "workflow"} else "read"
         hints: list[str] = list(intent.suggested_modules)
         entity_hint = _entity_hint(entities)

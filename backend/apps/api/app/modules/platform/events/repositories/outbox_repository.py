@@ -8,7 +8,7 @@ from typing import Any
 from psycopg.types.json import Json
 
 from app.core.config import settings
-from app.services.db import get_db_conn, set_rls_org
+from app.services.db import get_db_conn, ensure_rls_org, set_rls_org
 from app.services.schema_registry import column_ready, table_ready
 
 
@@ -62,7 +62,7 @@ class OutboxRepository:
         ordering_key: str | None = None,
         is_financial: bool = False,
     ) -> None:
-        set_rls_org(conn, org_id)
+        ensure_rls_org(conn, org_id)
         env = envelope if isinstance(envelope, dict) else {}
         et = event_type or str(env.get("event_type") or "")
         ev = event_version or str(env.get("schema_version") or env.get("event_version") or "v1")

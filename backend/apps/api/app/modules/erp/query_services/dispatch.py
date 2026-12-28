@@ -245,6 +245,19 @@ class ReconciliationQueries:
 
         return run_reconciliation_scan(org_id, **kwargs)
 
+    def status(self, org_id: str) -> dict:
+        """Read-only reconciliation counts. run_scan matches, drafts (AI) and auto-posts; never call it to read."""
+        from app.modules.erp.banking.repositories.bank_transaction_repository import bank_transaction_repository
+        from app.modules.erp.reconciliation.services.exception_service import exception_service
+
+        by_status = bank_transaction_repository.count_by_status(org_id)
+        return {
+            "total_lines": sum(by_status.values()),
+            "matched_lines": by_status.get("matched", 0),
+            "unreconciled_count": by_status.get("unreconciled", 0) + by_status.get("suggested", 0),
+            "open_exceptions": len(exception_service.list(org_id, status="open")),
+        }
+
 
 ap_queries = APQueries()
 ar_queries = ARQueries()

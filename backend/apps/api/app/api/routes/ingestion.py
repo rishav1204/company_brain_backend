@@ -180,14 +180,17 @@ def embedding_worker_ingest(request: EmbeddingIngestRequest, context=Depends(bui
     source = sources_repo.get_source(org_id=context.org_id, source_id=request.source_id)
     if not source:
         raise HTTPException(status_code=404, detail="Source not found")
-    result = ingest_document_for_embedding(
-        org_id=context.org_id,
-        source_id=request.source_id,
-        title=request.title,
-        content=request.content,
-        doc_type=request.doc_type,
-        permission_ref=request.permission_ref,
-    )
+    try:
+        result = ingest_document_for_embedding(
+            org_id=context.org_id,
+            source_id=request.source_id,
+            title=request.title,
+            content=request.content,
+            doc_type=request.doc_type,
+            permission_ref=request.permission_ref,
+        )
+    except RuntimeError as exc:  # the provider refused or failed after retries
+        raise HTTPException(status_code=503, detail=f"Embedding worker unavailable: {str(exc)[:200]}") from exc
     if result.get("status") == "skipped":
         raise HTTPException(status_code=503, detail=str(result.get("detail", "Embedding worker unavailable")))
     audit_repo.create_log(
