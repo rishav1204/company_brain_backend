@@ -6,15 +6,10 @@ APP_DIR="${APP_DIR:-/opt/company-brain}"
 ENV_FILE="${APP_DIR}/.env"
 MIGRATIONS_DIR="${APP_DIR}/backend/migrations"
 
-if [[ -f "${ENV_FILE}" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "${ENV_FILE}"
-  set +a
-fi
-
-if [[ -z "${POSTGRES_DSN:-}" ]]; then
-  echo "ERROR: POSTGRES_DSN not set. Run bootstrap.sh first or export POSTGRES_DSN."
+# Don't `source` .env: unquoted values such as "...?sslmode=require&channel_binding=require" break in bash.
+# The container reads .env itself (compose env_file), so only check the key is there.
+if ! grep -q '^POSTGRES_DSN=.' "${ENV_FILE}" 2>/dev/null; then
+  echo "ERROR: POSTGRES_DSN missing from ${ENV_FILE}. Run bootstrap.sh first."
   exit 1
 fi
 
