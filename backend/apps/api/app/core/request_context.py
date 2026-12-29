@@ -33,6 +33,14 @@ class RequestContext:
 
 
 _context: ContextVar[RequestContext | None] = ContextVar("request_context", default=None)
+# FastAPI runs sync dependencies and sync routes in separate worker threads, each with a copy of the
+# request's context, so a ContextVar set in build_request_context never reaches the route. A mutable
+# holder created once per request (RequestMiddleware) is shared by every copy, so the route sees it.
+_holder: ContextVar[dict | None] = ContextVar("request_context_holder", default=None)
+
+
+def begin_request_scope() -> None:
+    _holder.set({})
 
 
 def set_request_context(
@@ -68,15 +76,26 @@ def set_request_context(
         api_key_scopes=api_key_scopes or [],
     )
     _context.set(context)
+    holder = _holder.get()
+    if holder is not None:
+        holder["ctx"] = context
     return context
 
 
-def get_request_context() -> RequestContext:
+def _current() -> RequestContext | None:
     current = _context.get()
+    if current is not None:
+        return current
+    holder = _holder.get()
+    return holder.get("ctx") if holder else None
+
+
+def get_request_context() -> RequestContext:
+    current = _current()
     if current is None:
         raise RuntimeError("Request context has not been initialized")
     return current
 
 
 def try_get_request_context() -> RequestContext | None:
-    return _context.get()
+    return _current()

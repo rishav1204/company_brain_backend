@@ -6,6 +6,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
 from app.core.config import settings
+from app.core.request_context import begin_request_scope
 from app.services.metrics import metrics_store
 from app.services.rate_limiter import rate_limiter
 from app.services.trace import trace_span
@@ -85,6 +86,7 @@ def _is_sse_stream_path(path: str) -> bool:
 
 class RequestMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        begin_request_scope()
         # Always allow CORS preflight to pass through (CORSMiddleware will handle it).
         if request.method.upper() == "OPTIONS":
             return await call_next(request)

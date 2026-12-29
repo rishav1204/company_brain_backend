@@ -70,7 +70,7 @@ class RecurringJournalService:
                 description=str(tpl.get("description") or template.get("template_name")),
                 source_type="recurring_journal",
                 source_id=str(template.get("id")),
-                company_id=tpl.get("company_id"),
+                company_id=tpl.get("company_id") or template.get("company_id"),
                 lines=tpl.get("lines") or [],
                 idempotency_key=f"recurring:{template['id']}:{run_date}",
             )

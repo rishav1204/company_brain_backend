@@ -15,6 +15,15 @@ from app.services.repositories import audit_repo
 
 router = APIRouter(tags=["finance-os-graph"])
 
+GRAPH_UNAVAILABLE = "Graph database (Neo4j) is unavailable"
+
+
+def _graph_unavailable(exc: Exception) -> bool:
+    # The neo4j driver reports an unresolvable host as ValueError("Cannot resolve address ...").
+    return isinstance(exc, (ServiceUnavailable, OSError)) or (
+        isinstance(exc, ValueError) and str(exc).startswith("Cannot resolve address")
+    )
+
 
 @router.get("/health")
 def health() -> dict:
@@ -24,7 +33,12 @@ def health() -> dict:
 @router.get("/entity/{entity_id}")
 def entity_graph(entity_id: str, context=Depends(build_request_context)) -> dict:
     require_graph_read(context.user)
-    result = get_entity(context.org_id, entity_id)
+    try:
+        result = get_entity(context.org_id, entity_id)
+    except Exception as exc:
+        if _graph_unavailable(exc):
+            raise HTTPException(status_code=503, detail=GRAPH_UNAVAILABLE) from exc
+        raise
     audit_repo.create_log(
         org_id=context.org_id,
         actor_type="user",
@@ -54,8 +68,10 @@ def rebuild(context=Depends(build_request_context)) -> dict:
     require_graph_write(context.user)
     try:
         result = rebuild_org(context.org_id, trace_id=context.request_id)
-    except (ServiceUnavailable, OSError) as exc:
-        raise HTTPException(status_code=503, detail="Graph database (Neo4j) is unavailable") from exc
+    except Exception as exc:
+        if _graph_unavailable(exc):
+            raise HTTPException(status_code=503, detail=GRAPH_UNAVAILABLE) from exc
+        raise
     return {"status": "completed", "result": result}
 
 

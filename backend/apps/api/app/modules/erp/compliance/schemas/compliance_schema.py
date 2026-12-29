@@ -7,7 +7,7 @@ class ObligationCreate(BaseModel):
     compliance_code: str
     title: str
     due_date: str
-    return_period: str | None = None
+    return_period: str | None = Field(default=None, max_length=16)
     assigned_to: str | None = None
     metadata: dict = Field(default_factory=dict)
 

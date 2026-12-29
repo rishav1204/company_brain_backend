@@ -83,10 +83,10 @@ class HierarchyRepository:
                 row = cur.fetchone()
                 conn.commit()
                 return {
-                    "id": row[0],
-                    "parent_company_id": row[1],
-                    "child_company_id": row[2],
-                    "ownership_percent": float(row[3]),
+                    "id": row["id"],
+                    "parent_company_id": row["parent_company_id"],
+                    "child_company_id": row["child_company_id"],
+                    "ownership_percent": float(row["ownership_percent"]),
                 }
 
     def list_children(self, org_id: str, parent_company_id: str) -> list[dict[str, Any]]:

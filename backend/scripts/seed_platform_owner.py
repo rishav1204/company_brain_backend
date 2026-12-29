@@ -58,7 +58,8 @@ def _load_dsn_from_env() -> str | None:
 
 
 def _set_org(cur, org_id: str) -> None:
-    cur.execute("SELECT set_config('app.current_org', %s, true)", (org_id,))
+    # Session-wide: the connection is autocommit, so a transaction-local setting is gone before the next query.
+    cur.execute("SELECT set_config('app.current_org', %s, false)", (org_id,))
 
 
 def _role_id(cur, org_id: str, role_name: str) -> str | None:

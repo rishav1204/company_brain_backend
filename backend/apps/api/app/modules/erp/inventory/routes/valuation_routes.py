@@ -20,7 +20,8 @@ def list_movements(
     return {"request_id": context.request_id, "items": items}
 
 
-@router.get("/")
+@router.get("")
+@router.get("/", include_in_schema=False)
 def list_valuations(
     context=Depends(require_inventory_read),
     valuation_date: str | None = Query(default=None),
