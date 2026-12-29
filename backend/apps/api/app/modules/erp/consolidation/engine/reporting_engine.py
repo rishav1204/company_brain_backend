@@ -18,8 +18,8 @@ def aggregate_entity_trial_balance(
                 """
                 SELECT
                   le.account_id::text AS account_id,
-                  a.code AS account_code,
-                  a.name AS account_name,
+                  a.account_code AS account_code,
+                  a.account_name AS account_name,
                   COALESCE(SUM(le.debit_amount), 0)::numeric(18,2) AS debit_total,
                   COALESCE(SUM(le.credit_amount), 0)::numeric(18,2) AS credit_total,
                   (COALESCE(SUM(le.debit_amount), 0) - COALESCE(SUM(le.credit_amount), 0))::numeric(18,2) AS balance
@@ -29,8 +29,8 @@ def aggregate_entity_trial_balance(
                 WHERE le.org_id = %s::uuid
                   AND le.fiscal_period_id = %s::uuid
                   AND (le.company_id = %s::uuid OR j.company_id = %s::uuid)
-                GROUP BY le.account_id, a.code, a.name
-                ORDER BY a.code ASC
+                GROUP BY le.account_id, a.account_code, a.account_name
+                ORDER BY a.account_code ASC
                 """,
                 (org_id, fiscal_period_id, company_id, company_id),
             )
@@ -119,7 +119,7 @@ def branch_pnl(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT a.code, a.name, a.account_type,
+                SELECT a.account_code AS code, a.account_name AS name, a.account_type,
                        (COALESCE(SUM(le.debit_amount), 0) - COALESCE(SUM(le.credit_amount), 0))::numeric(18,2) AS net
                 FROM erp.ledger_entries le
                 JOIN erp.chart_of_accounts a ON a.id = le.account_id
@@ -127,8 +127,8 @@ def branch_pnl(
                   AND le.fiscal_period_id = %s::uuid
                   AND le.branch_id = %s::uuid
                   AND a.account_type IN ('revenue', 'expense')
-                GROUP BY a.code, a.name, a.account_type
-                ORDER BY a.code
+                GROUP BY a.account_code, a.account_name, a.account_type
+                ORDER BY a.account_code
                 """,
                 (org_id, fiscal_period_id, branch_id),
             )
