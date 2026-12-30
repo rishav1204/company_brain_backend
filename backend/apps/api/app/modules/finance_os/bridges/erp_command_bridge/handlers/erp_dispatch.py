@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 from typing import Any, Callable
 
 from app.modules.finance_os.bridges.erp_command_bridge.exceptions import CommandTargetNotAllowlisted
 
 _MUTATION_ALLOWLIST: set[tuple[str, str, str]] = set()
 _CACHE: dict[tuple[str, str, str], Callable[..., Any]] = {}
+# Branch scope the runtime adds from the user's role; only passed to ERP functions that take it.
+_SCOPE_KWARGS = ("branch_ids", "branch_id")
+
+
+def _drop_unaccepted_scope(bound: Callable[..., Any], kwargs: dict[str, Any]) -> dict[str, Any]:
+    try:
+        params = inspect.signature(bound).parameters
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if k not in _SCOPE_KWARGS or k in params}
 
 
 def register_mutation_target(module: str, service: str, fn: str) -> None:
@@ -48,6 +61,7 @@ def dispatch_erp_call(
             raise ValueError(f"not_callable:{module}.{service}.{fn}")
         _CACHE[key] = bound
     bound = _CACHE[key]
+    kwargs = _drop_unaccepted_scope(bound, kwargs)
     if org_style == "kw":
         return bound(org_id=org_id, **kwargs)
     return bound(org_id, **kwargs)
