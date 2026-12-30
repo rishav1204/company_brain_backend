@@ -42,6 +42,9 @@ class DuplicateInvoiceService:
         window_start = (inv_date - timedelta(days=day_window)).isoformat()[:10]
         window_end = (inv_date + timedelta(days=day_window)).isoformat()[:10]
         for inv in invoice_repository.list(org_id, vendor_id=vendor_id):
+            # A cancelled or voided bill is not a live duplicate of a new one.
+            if str(inv.get("status") or "").lower() in {"cancelled", "void", "voided"}:
+                continue
             if str(inv.get("invoice_number") or "").strip().lower() == invoice_number.strip().lower():
                 return {"duplicate": True, "reason": "same invoice number", "existing_invoice_id": inv.get("id")}
             inv_d = str(inv.get("invoice_date") or "")[:10]
