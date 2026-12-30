@@ -650,3 +650,10 @@ def test_compute_forecast_variance_uses_m30() -> None:
     from app.modules.erp.reporting.engine.aggregation_engine import compute_forecast_variance
 
     assert compute_forecast_variance(actual=110, forecast=100) == 10.0
+
+
+def test_cash_daily_burn_unknown_without_spend() -> None:
+    # Regression: burn was floored at 1/day, so runway showed cash-in-rupees as days.
+    assert kpi_engine.cash_daily_burn(0, 0, 30) == 0
+    assert kpi_engine.cash_daily_burn(0, 3100, 31) == 100
+    assert kpi_engine.cash_daily_burn(150, 3100, 31) == 150

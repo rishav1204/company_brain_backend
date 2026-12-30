@@ -10,8 +10,19 @@ from typing import Any
 _GSTIN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$")
 
 
+def _canonical(value: Any) -> Any:
+    """JSON round-trips through the browser turn 5000.0 into 5000; hash both the same."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {k: _canonical(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    return value
+
+
 def plan_hash(payload: dict) -> str:
-    raw = json.dumps(payload, sort_keys=True, default=str)
+    raw = json.dumps(_canonical(payload), sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

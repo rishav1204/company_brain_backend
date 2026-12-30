@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from app.modules.finance_os.bridges.erp_command_bridge.approval.approval_gate import ensure_approval
@@ -147,6 +148,18 @@ def _payload_required(command: ErpCommand, reg: CommandRegistration | None) -> N
     if missing:
         raise CommandValidationError(f"Missing payload keys: {', '.join(missing)}")
 
+
+
+_log = logging.getLogger(__name__)
+
+
+def _readable_failure(exc: BaseException) -> str:
+    """A sentence the user can act on, never a raw error code."""
+    diag = getattr(exc, "diag", None)
+    primary = getattr(diag, "message_primary", None) if diag is not None else None
+    if primary:
+        return f"The ERP refused this change: {primary}. Nothing was saved."
+    return "The ERP could not save this change, and nothing was saved. Try again, or use the form."
 
 class ErpCommandService:
     """
@@ -386,10 +399,12 @@ class ErpCommandService:
         elif isinstance(exc, ValueError):
             detail = str(exc)
             retryable = False
+        elif isinstance(exc, PermissionError):
+            detail = str(exc)
         else:
-            detail = "command_execution_failed" if status == "failed" and not isinstance(exc, BridgeError) else str(exc)
-            if not isinstance(exc, (BridgeError, ValueError, PermissionError)):
-                detail = "command_execution_failed"
+            detail = _readable_failure(exc)
+            # Unexpected failures were invisible in the logs; keep the traceback for whoever debugs it.
+            _log.exception("erp command %s failed: %s", command.command_type, type(exc).__name__, exc_info=exc)
         ctx.execution.error_class = err_class.value
         ctx.execution.error_code = err_code.value
         ctx.execution.retryable = retryable
@@ -405,6 +420,7 @@ class ErpCommandService:
             correlation_id=ctx.correlation_id,
             error_code=err_code.value,
             error_class=err_class.value,
+            exception=f"{type(exc).__name__}: {str(exc)[:300]}",
             erp_module=ctx.execution.erp_module,
             erp_service=ctx.execution.erp_service,
             erp_fn=ctx.execution.erp_fn,

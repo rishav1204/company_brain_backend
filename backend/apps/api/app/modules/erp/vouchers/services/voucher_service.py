@@ -49,6 +49,15 @@ class VoucherService:
         vtype = voucher_type.strip().lower()
         if vtype not in VOUCHER_TYPES:
             raise ValueError(f"Invalid voucher_type: {vtype}")
+        from app.core.config import settings
+
+        if settings.erp_require_company_id:
+            from app.modules.erp.security.company_resolution_service import company_resolution_service
+
+            # Falls back to the X-Company-Id the UI sends; without it the insert broke chk_erp_vouchers_company_id_not_null.
+            company_id = company_resolution_service.resolve_for_write(
+                org_id, company_id=company_id, operation=f"voucher.{vtype}.create"
+            )
         if idempotency_key:
             existing = voucher_repository.get_by_idempotency(org_id, idempotency_key=idempotency_key)
             if existing:

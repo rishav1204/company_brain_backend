@@ -29,6 +29,7 @@ def test_dev_user_login_and_me() -> None:
     me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
     assert me.json()["user_id"] == "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    assert me.json()["email"], "/me should name the signed-in user"
 
 
 def test_maker_checker_via_permissions_evaluate() -> None:

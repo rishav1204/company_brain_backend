@@ -30,8 +30,21 @@ from app.services.oidc_service import oidc_service
 router = APIRouter(tags=["auth"])
 
 
+def _profile(org_id: str, user_id: str) -> dict:
+    """Email and name for the signed-in user; empty when IAM is not DB-backed or the read fails."""
+    if not iam_db_enabled():
+        return {}
+    try:
+        from app.modules.core.iam.repositories.user_repository import UserRepository
+
+        return UserRepository().get_by_id(org_id, user_id) or {}
+    except Exception:  # noqa: BLE001 - a profile read must never block sign-in
+        return {}
+
+
 @router.get("/me", response_model=MeResponse)
 def me(context=Depends(build_request_context)) -> MeResponse:
+    profile = _profile(context.org_id, context.user_id)
     return MeResponse(
         request_id=context.request_id,
         user_id=context.user_id,
@@ -39,6 +52,8 @@ def me(context=Depends(build_request_context)) -> MeResponse:
         roles=context.roles,
         permissions=context.permissions or [],
         session_id=context.session_id,
+        email=profile.get("email"),
+        display_name=profile.get("display_name"),
         confidence=1.0,
         verification_status="verified",
     )

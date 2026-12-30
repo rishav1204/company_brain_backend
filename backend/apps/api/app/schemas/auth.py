@@ -10,6 +10,8 @@ class MeResponse(BaseModel):
     roles: list[str]
     permissions: list[str] = Field(default_factory=list)
     session_id: str | None = None
+    email: str | None = None
+    display_name: str | None = None
     confidence: float
     verification_status: str
 

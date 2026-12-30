@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -117,6 +118,8 @@ def copilot_chat_stream(request: CopilotChatRequest, context=Depends(build_reque
                 on_event=push,
             )))
         except Exception as exc:
+            if not isinstance(exc, ValueError):
+                logging.getLogger(__name__).exception("copilot chat stream failed")
             feed.put(("error", exc))
 
     def events():

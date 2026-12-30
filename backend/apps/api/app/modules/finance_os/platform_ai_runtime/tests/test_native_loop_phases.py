@@ -155,3 +155,13 @@ def test_shadow_read_returns_the_row_the_keyword_path_drops() -> None:
     )
     assert "apr-1" in outcome.message
     assert "Rita" in outcome.message
+
+
+def test_plan_hash_survives_browser_json_round_trip() -> None:
+    # Regression: a card hashed with 5000.0 came back from the browser as 5000 and was refused.
+    from app.modules.finance_os.platform_ai_runtime.loop.cards import plan_hash
+
+    sent = {"kind": "ar", "fields": {"subtotal": 5000.0, "gst_amount": 900.5, "lines": [{"amount": 1.0}]}, "lines": []}
+    back = {"kind": "ar", "fields": {"subtotal": 5000, "gst_amount": 900.5, "lines": [{"amount": 1}]}, "lines": []}
+    assert plan_hash(sent) == plan_hash(back)
+    assert plan_hash(sent) != plan_hash({**back, "fields": {**back["fields"], "gst_amount": 900}})
