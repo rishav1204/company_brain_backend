@@ -24,6 +24,28 @@ def _drop_unaccepted_scope(bound: Callable[..., Any], kwargs: dict[str, Any]) ->
     return {k: v for k, v in kwargs.items() if k not in _SCOPE_KWARGS or k in params}
 
 
+def _check_arguments(bound: Callable[..., Any], kwargs: dict[str, Any], org_style: str, label: str) -> None:
+    """Turn a bad argument set into a ValueError the model and the user can read, instead of a TypeError."""
+    try:
+        params = inspect.signature(bound).parameters
+    except (TypeError, ValueError):
+        return
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return
+    names = [n for n in params if n != "org_id"]
+    unknown = sorted(k for k in kwargs if k not in params)
+    if unknown:
+        raise ValueError(f"{label} does not take {', '.join(unknown)}. It takes: {', '.join(names)}.")
+    missing = [
+        n for n, p in params.items()
+        if n != "org_id" and p.default is inspect.Parameter.empty and n not in kwargs
+        and p.kind in (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        and not (org_style == "first" and n == next(iter(params)))
+    ]
+    if missing:
+        raise ValueError(f"{label} needs {', '.join(missing)}.")
+
+
 def register_mutation_target(module: str, service: str, fn: str) -> None:
     if not module.startswith("app.modules.erp."):
         raise ValueError(f"mutation target must be ERP: {module}")
@@ -62,6 +84,7 @@ def dispatch_erp_call(
         _CACHE[key] = bound
     bound = _CACHE[key]
     kwargs = _drop_unaccepted_scope(bound, kwargs)
+    _check_arguments(bound, kwargs, org_style, f"{service}.{fn}")
     if org_style == "kw":
         return bound(org_id=org_id, **kwargs)
     return bound(org_id, **kwargs)

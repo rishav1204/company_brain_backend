@@ -101,6 +101,13 @@ class PaymentExecutionService:
     def create_request(self, org_id: str, *, payment_type: str, beneficiary_type: str, beneficiary_ref: str | None, bank_account_id: str, amount: float, currency_code: str, scheduled_date: str | None, source_type: str | None, source_id: str | None, company_id: str | None, created_by: str | None, metadata: dict | None = None, beneficiary_id: str | None = None, start_workflow: bool = True) -> dict:
         if amount <= 0:
             raise ValueError("Amount must be positive")
+        from app.core.config import settings
+
+        if settings.erp_require_company_id:
+            from app.modules.erp.security.company_resolution_service import company_resolution_service
+
+            # Copilot drafts carry no company_id; fall back to the X-Company-Id the UI sends.
+            company_id = company_resolution_service.resolve_for_write(org_id, company_id=company_id, operation="banking.payment_request.create")
         policy = evaluate_payment_policy(amount=amount, payment_type=payment_type, org_id=org_id, roles=None, actor_id=created_by)
         meta = dict(metadata or {})
         meta["policy"] = policy

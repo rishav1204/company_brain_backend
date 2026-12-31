@@ -23,3 +23,16 @@ def test_branch_scope_kept_when_accepted_and_other_keys_untouched() -> None:
     assert _drop_unaccepted_scope(_report, {"branch_ids": ["b1"]}) == {"branch_ids": ["b1"]}
     assert _drop_unaccepted_scope(_create_invoice, {"bogus": 1}) == {"bogus": 1}
     assert _drop_unaccepted_scope(_flexible, {"branch_ids": ["b1"]}) == {"branch_ids": ["b1"]}
+
+
+def test_bad_arguments_become_readable_errors() -> None:
+    import pytest
+
+    from app.modules.finance_os.bridges.erp_command_bridge.handlers.erp_dispatch import _check_arguments
+
+    with pytest.raises(ValueError, match="does not take notes"):
+        _check_arguments(_create_invoice, {"total_amount": 1, "notes": "x"}, "first", "svc.create_invoice")
+    with pytest.raises(ValueError, match="needs total_amount"):
+        _check_arguments(_create_invoice, {}, "first", "svc.create_invoice")
+    _check_arguments(_create_invoice, {"total_amount": 1}, "first", "svc.create_invoice")
+    _check_arguments(_flexible, {"anything": 1}, "first", "svc.flexible")

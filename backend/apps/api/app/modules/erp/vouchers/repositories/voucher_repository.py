@@ -242,8 +242,8 @@ class VoucherRepository:
                     workflow_id = COALESCE(%s::uuid, workflow_id),
                     approved_by = COALESCE(%s::uuid, approved_by),
                     posted_by = COALESCE(%s::uuid, posted_by),
-                    approved_at = CASE WHEN %s IS NOT NULL AND approved_at IS NULL THEN now() ELSE approved_at END,
-                    posted_at = CASE WHEN %s IS NOT NULL AND posted_at IS NULL THEN now() ELSE posted_at END,
+                    approved_at = CASE WHEN %s::uuid IS NOT NULL AND approved_at IS NULL THEN now() ELSE approved_at END,
+                    posted_at = CASE WHEN %s::uuid IS NOT NULL AND posted_at IS NULL THEN now() ELSE posted_at END,
                     updated_at = now()
                 WHERE org_id = %s::uuid AND id = %s::uuid
                 RETURNING id::text, status, journal_id::text

@@ -498,9 +498,9 @@
     "customer_id",
     "invoice_number",
     "invoice_date",
-    "total_amount",
     "subtotal",
-    "gst_amount"
+    "gst_amount",
+    "total_amount"
    ],
    "type": "object"
   }
@@ -689,9 +689,6 @@
   "description": "Get register. Read only.",
   "input_schema": {
    "properties": {
-    "asset_id": {
-     "type": "string"
-    },
     "category_id": {
      "type": "string"
     },
@@ -699,9 +696,7 @@
      "type": "string"
     }
    },
-   "required": [
-    "asset_id"
-   ],
+   "required": [],
    "type": "object"
   }
  },
@@ -815,9 +810,6 @@
     "beneficiary_type": {
      "type": "string"
     },
-    "company_id": {
-     "type": "string"
-    },
     "currency_code": {
      "type": "string"
     },
@@ -827,15 +819,6 @@
     "payment_type": {
      "type": "string"
     },
-    "scheduled_date": {
-     "type": "string"
-    },
-    "source_id": {
-     "type": "string"
-    },
-    "source_type": {
-     "type": "string"
-    },
     "start_workflow": {
      "type": "boolean"
     }
@@ -843,14 +826,10 @@
    "required": [
     "payment_type",
     "beneficiary_type",
+    "beneficiary_ref",
     "bank_account_id",
     "amount",
-    "currency_code",
-    "beneficiary_ref",
-    "scheduled_date",
-    "source_type",
-    "source_id",
-    "company_id"
+    "currency_code"
    ],
    "type": "object"
   }
@@ -859,15 +838,11 @@
   "description": "Get account. Read only.",
   "input_schema": {
    "properties": {
-    "account_id": {
-     "type": "string"
-    },
     "bank_account_id": {
      "type": "string"
     }
    },
    "required": [
-    "account_id",
     "bank_account_id"
    ],
    "type": "object"
@@ -983,9 +958,6 @@
     },
     "is_postable": {
      "type": "boolean"
-    },
-    "parent_account_id": {
-     "type": "string"
     }
    },
    "required": [
@@ -993,7 +965,6 @@
     "account_code",
     "account_type",
     "group_id",
-    "parent_account_id",
     "is_postable"
    ],
    "type": "object"
@@ -1578,9 +1549,6 @@
     "item_id": {
      "type": "string"
     },
-    "quantity": {
-     "type": "string"
-    },
     "quantity_variance": {
      "type": "number"
     },
@@ -1597,7 +1565,6 @@
    "required": [
     "item_id",
     "warehouse_id",
-    "quantity",
     "quantity_variance"
    ],
    "type": "object"
@@ -1647,8 +1614,8 @@
     }
    },
    "required": [
-    "warehouse_name",
-    "warehouse_code"
+    "warehouse_code",
+    "warehouse_name"
    ],
    "type": "object"
   }
@@ -2141,13 +2108,9 @@
    "properties": {
     "ap_invoice_id": {
      "type": "string"
-    },
-    "invoice_id": {
-     "type": "string"
     }
    },
    "required": [
-    "invoice_id",
     "ap_invoice_id"
    ],
    "type": "object"
@@ -2554,8 +2517,8 @@
     }
    },
    "required": [
-    "return_period",
-    "return_type"
+    "return_type",
+    "return_period"
    ],
    "type": "object"
   }
@@ -2633,14 +2596,10 @@
    "properties": {
     "return_id": {
      "type": "string"
-    },
-    "started_by": {
-     "type": "string"
     }
    },
    "required": [
-    "return_id",
-    "started_by"
+    "return_id"
    ],
    "type": "object"
   }
@@ -2740,19 +2699,10 @@
   "description": "Create transfer. Draft: returns a preview card the user confirms. Nothing is saved until they do.",
   "input_schema": {
    "properties": {
-    "amount": {
-     "type": "string"
-    },
     "destination_account_id": {
      "type": "string"
     },
-    "from_account_id": {
-     "type": "string"
-    },
     "source_account_id": {
-     "type": "string"
-    },
-    "to_account_id": {
      "type": "string"
     },
     "transfer_amount": {
@@ -2763,9 +2713,6 @@
     }
    },
    "required": [
-    "from_account_id",
-    "to_account_id",
-    "amount",
     "source_account_id",
     "destination_account_id",
     "transfer_amount",

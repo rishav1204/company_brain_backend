@@ -24,7 +24,7 @@ READ_SPECS: list[ToolSpec] = [
     _r("procurement", "get_requisition", "app.modules.erp.procurement.services.requisition_service", "requisition_service", "get", required=("pr_id",)),
     _r("procurement", "list_grns", "app.modules.erp.procurement.services.grn_service", "grn_service", "list_for_po", required=("po_id",)),
     _r("procurement", "list_matches", "app.modules.erp.procurement.services.matching_service", "matching_service", "list_matches"),
-    _r("procurement", "get_match_for_invoice", "app.modules.erp.procurement.services.matching_service", "matching_service", "get_for_invoice", required=("invoice_id",)),
+    _r("procurement", "get_match_for_invoice", "app.modules.erp.procurement.services.matching_service", "matching_service", "get_for_invoice", required=("ap_invoice_id",)),
     _r("procurement", "list_policies", "app.modules.erp.procurement.services.procurement_policy_service", "procurement_policy_service", "list_policies"),
     # Inventory
     _r("inventory", "list_balances", "app.modules.erp.inventory.services.inventory_service", "inventory_service", "list_balances", defaults={"limit": 100}),
@@ -80,7 +80,7 @@ READ_SPECS: list[ToolSpec] = [
     _r("vouchers", "get", "app.modules.erp.vouchers.services.voucher_service", "voucher_service", "get", required=("voucher_id",)),
     # Banking
     _r("banking", "list_accounts", "app.modules.erp.banking.services.bank_account_service", "bank_account_service", "list_accounts"),
-    _r("banking", "get_account", "app.modules.erp.banking.services.bank_account_service", "bank_account_service", "get_account", required=("account_id",)),
+    _r("banking", "get_account", "app.modules.erp.banking.services.bank_account_service", "bank_account_service", "get_account", required=("bank_account_id",)),
     _r("banking", "list_transactions", "app.modules.erp.banking.services.transaction_service", "transaction_service", "list_transactions"),
     _r("banking", "list_payment_requests", "app.modules.erp.banking.services.payment_execution_service", "payment_execution_service", "list_requests"),
     _r("banking", "list_beneficiaries", "app.modules.erp.banking.services.beneficiary_service", "beneficiary_service", "list"),
@@ -126,7 +126,7 @@ READ_SPECS: list[ToolSpec] = [
     _r("assets", "get", "app.modules.erp.assets.services.asset_service", "asset_service", "get", required=("asset_id",)),
     _r("assets", "list_categories", "app.modules.erp.assets.repositories.category_repository", "category_repository", "list_active"),
     _r("assets", "list_candidates", "app.modules.erp.assets.services.candidate_service", "candidate_service", "list"),
-    _r("assets", "get_register", "app.modules.erp.assets.services.asset_register_service", "asset_register_service", "get_register", required=("asset_id",)),
+    _r("assets", "get_register", "app.modules.erp.assets.services.asset_register_service", "asset_register_service", "get_register"),
     # Reporting
     _r("reporting", "pnl", "app.modules.erp.reporting.services.pnl_service", "pnl_service", "get"),
     _r("reporting", "balance_sheet", "app.modules.erp.reporting.services.balance_sheet_service", "balance_sheet_service", "get"),
